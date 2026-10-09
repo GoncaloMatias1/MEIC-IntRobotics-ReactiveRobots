@@ -11,6 +11,15 @@ from webots_ros2_driver.webots_launcher import WebotsLauncher
 
 N_ROBOTS = 5
 
+# (v [m/s], curvatura [1/m]): curvatura > 0 vira à esquerda, < 0 à direita
+ROBOT_PARAMS = {
+    'robot_1': (0.30, 0.5),
+    'robot_2': (0.25, 0.4),
+    'robot_3': (0.35, -0.5),
+    'robot_4': (0.20, 0.6),
+    'robot_5': (0.30, -0.4),
+}
+
 
 def generate_launch_description():
     pkg = get_package_share_directory('arena_robots')
@@ -26,11 +35,12 @@ def generate_launch_description():
             parameters=[{'robot_description': urdf}],
             respawn=True,
         ))
+        v, kappa = ROBOT_PARAMS[name]
         nodes.append(Node(
             package='arena_robots',
             executable='circle_commander',
             namespace=name,
-            parameters=[{'linear': 0.3, 'angular': 0.5}],
+            parameters=[{'linear': v, 'angular': v * kappa}],
         ))
 
     return LaunchDescription([
