@@ -13,6 +13,7 @@ PROTO TwoWheeler [
     rotation IS rotation
     name IS name
     controller IS controller
+    recognitionColors [ 1 0 0 ]
     children [
       # --- body ---
       Shape {
@@ -30,6 +31,14 @@ PROTO TwoWheeler [
           0 0 0
           4 4 0                  # 0–4 m, returned in metres, no noise
         ]
+      }
+      Camera {
+        name "camera"
+        translation 0.12 0 0
+        fieldOfView 1.7453          # 100° (horizontal)
+        width 128
+        height 64
+        recognition Recognition { maxRange 4 maxObjects 10 }
       }
       # --- left wheel (+y) ---
       HingeJoint {

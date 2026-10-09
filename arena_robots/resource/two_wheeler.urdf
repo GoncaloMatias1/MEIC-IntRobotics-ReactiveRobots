@@ -9,5 +9,6 @@
       </ros>
     </device>
     <plugin type="arena_robots.driver.TwoWheelDriver" />
+    <plugin type="arena_robots.neighbour_sensor.NeighbourSensor" />
   </webots>
 </robot>
