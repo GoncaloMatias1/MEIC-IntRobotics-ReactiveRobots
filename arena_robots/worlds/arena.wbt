@@ -1,0 +1,32 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/CircleArena.proto"
+EXTERNPROTO "../protos/TwoWheeler.proto"
+
+WorldInfo {
+  basicTimeStep 16
+  contactProperties [
+    ContactProperties {
+      material1 "caster"
+      coulombFriction [ 0 ]
+    }
+  ]
+}
+Viewpoint {
+  orientation -0.3 0.3 0.9 1.6
+  position -12 -12 14
+}
+TexturedBackground { }
+TexturedBackgroundLight { }
+CircleArena {
+  radius 10
+  wallHeight 0.3
+}
+
+TwoWheeler { name "robot_1" translation  3.000  0.000 0.05 rotation 0 0 1 1.5708 color 0.9 0.2 0.2 }
+TwoWheeler { name "robot_2" translation  0.927  2.853 0.05 rotation 0 0 1 2.8274 color 0.2 0.8 0.2 }
+TwoWheeler { name "robot_3" translation -2.427  1.763 0.05 rotation 0 0 1 4.0841 color 0.2 0.4 0.9 }
+TwoWheeler { name "robot_4" translation -2.427 -1.763 0.05 rotation 0 0 1 5.3407 color 0.9 0.8 0.1 }
+TwoWheeler { name "robot_5" translation  0.927 -2.853 0.05 rotation 0 0 1 0.3142 color 0.7 0.2 0.8 }
