@@ -1,5 +1,6 @@
 import os
 
+from launch_ros.parameter_descriptions import ParameterValue
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, EmitEvent, RegisterEventHandler
@@ -39,6 +40,13 @@ def create_webots_controller(robot_name, urdf, ip_sub):
     return controller
 
 
+CTRL_ARGS = {
+    'turn_gain': '3.5',
+    'detect_range': '4.0',
+    'min_dist': '0.30',
+    'slow_dist': '0.80',
+}
+
 def generate_launch_description():
     pkg = get_package_share_directory('arena_robots')
     urdf = os.path.join(pkg, 'resource', 'two_wheeler.urdf')
@@ -61,6 +69,11 @@ def generate_launch_description():
         world=os.path.join(pkg, 'worlds', 'arena.wbt'),
         condition=IfCondition(start_webots),
     )
+    
+    ctrl_arg_decls = [DeclareLaunchArgument(k, default_value=v)
+                      for k, v in CTRL_ARGS.items()]
+    ctrl_params = {k: ParameterValue(LaunchConfiguration(k), value_type=float)
+                   for k in CTRL_ARGS}
 
     nodes = []
     for i in range(1, N_ROBOTS + 1):
@@ -71,11 +84,12 @@ def generate_launch_description():
             package='arena_robots',
             executable='circle_commander',
             namespace=name,
-            parameters=[{'linear': v, 'angular': v * kappa}],
+            parameters=[{'linear': v, 'angular': v * kappa, **ctrl_params}],
         ))
 
     return LaunchDescription([
         start_webots_arg,
+        *ctrl_arg_decls,
         webots_ip_arg,
         webots,
         *nodes,
