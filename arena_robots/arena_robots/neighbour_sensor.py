@@ -3,8 +3,18 @@ import math
 import rclpy
 from std_msgs.msg import Float32MultiArray
 
-MAX_RANGE = 4.0                 # m
-HALF_FOV = math.radians(50.0)   # 100° no total
+MAX_RANGE = 3.5  # m: maximum distance to consider a sonar detection
+
+# Sonar sensors ordered from left to right with their respective angles (rad)
+SONAR_CONFIG = [
+    ('sonar_0', math.radians(75.0)),   # left
+    ('sonar_1', math.radians(50.0)),   # front-left
+    ('sonar_2', math.radians(25.0)),   # front-left-center
+    ('sonar_3', math.radians(0.0)),    # front-center
+    ('sonar_4', math.radians(-25.0)),  # front-right-center
+    ('sonar_5', math.radians(-50.0)),  # front-right
+    ('sonar_6', math.radians(-75.0)),  # right
+]
 
 
 class NeighbourSensor:
@@ -13,9 +23,12 @@ class NeighbourSensor:
         name = self.robot.getName()
         step = int(self.robot.getBasicTimeStep())
 
-        self.camera = self.robot.getDevice('camera')
-        self.camera.enable(step)
-        self.camera.recognitionEnable(step)
+        self.sonars = []
+        for dev_name, angle in SONAR_CONFIG:
+            dev = self.robot.getDevice(dev_name)
+            if dev is not None:
+                dev.enable(step)
+                self.sonars.append((dev, angle))
 
         if not rclpy.ok():
             rclpy.init(args=None)
@@ -25,16 +38,14 @@ class NeighbourSensor:
 
     def step(self):
         detections = []
-        for obj in self.camera.getRecognitionObjects():
-            pos = (obj.getPosition() if hasattr(obj, 'getPosition')
-                   else obj.position)
-            x, y = pos[0], pos[1]
-            dist = math.hypot(x, y)
-            bearing = math.atan2(y, x)   # > 0 = vizinho à esquerda
-            if dist <= MAX_RANGE and abs(bearing) <= HALF_FOV:
-                detections.append((dist, bearing))
-        detections.sort()                # o mais próximo primeiro
+        for dev, angle in self.sonars:
+            dist = dev.getValue()
+            if dist < MAX_RANGE:
+                detections.append((dist, angle))
+
+        # Sort by distance: closest detection first
+        detections.sort()
 
         msg = Float32MultiArray()
         msg.data = [float(v) for d in detections for v in d]
-        self.pub.publish(msg)
+        self.pub.publish(msg)

@@ -1,13 +1,6 @@
 <?xml version="1.0"?>
 <robot name="TwoWheeler">
   <webots>
-    <device reference="ds_front" type="DistanceSensor">
-      <ros>
-        <enabled>true</enabled>
-        <alwaysOn>true</alwaysOn>
-        <updateRate>10</updateRate>
-      </ros>
-    </device>
     <plugin type="arena_robots.driver.TwoWheelDriver" />
     <plugin type="arena_robots.neighbour_sensor.NeighbourSensor" />
   </webots>

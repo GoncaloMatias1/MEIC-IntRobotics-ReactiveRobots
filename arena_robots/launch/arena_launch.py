@@ -2,9 +2,11 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import EmitEvent, RegisterEventHandler
+from launch.actions import DeclareLaunchArgument, EmitEvent, RegisterEventHandler
+from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
+from launch.substitutions import LaunchConfiguration, TextSubstitution
 from launch_ros.actions import Node
 from webots_ros2_driver.webots_controller import WebotsController
 from webots_ros2_driver.webots_launcher import WebotsLauncher
@@ -21,20 +23,49 @@ ROBOT_PARAMS = {
 }
 
 
+def create_webots_controller(robot_name, urdf, ip_sub):
+    controller = WebotsController(
+        robot_name=robot_name,
+        parameters=[{'robot_description': urdf}],
+        respawn=True,
+    )
+    # By default in WSL, webots_ros2_driver parses /etc/resolv.conf and picks up
+    # 10.255.255.254 (the WSL DNS proxy), which is NOT the Windows host.
+    # We replace --ip-address with the user-configurable webots_ip (default 127.0.0.1).
+    for item in controller.process_description.cmd:
+        if isinstance(item, list) and any(getattr(s, 'text', str(s)).startswith('--ip-address=') for s in item):
+            item.clear()
+            item.extend([TextSubstitution(text='--ip-address='), ip_sub])
+    return controller
+
+
 def generate_launch_description():
     pkg = get_package_share_directory('arena_robots')
     urdf = os.path.join(pkg, 'resource', 'two_wheeler.urdf')
 
-    webots = WebotsLauncher(world=os.path.join(pkg, 'worlds', 'arena.wbt'))
+    start_webots = LaunchConfiguration('start_webots')
+    start_webots_arg = DeclareLaunchArgument(
+        'start_webots',
+        default_value='true',
+        description='Whether to start the Webots simulator process (defaults to true; set false if Webots is already running)',
+    )
+
+    webots_ip = LaunchConfiguration('webots_ip')
+    webots_ip_arg = DeclareLaunchArgument(
+        'webots_ip',
+        default_value='127.0.0.1',
+        description='IP address of the Windows machine running Webots (default: 127.0.0.1)',
+    )
+
+    webots = WebotsLauncher(
+        world=os.path.join(pkg, 'worlds', 'arena.wbt'),
+        condition=IfCondition(start_webots),
+    )
 
     nodes = []
     for i in range(1, N_ROBOTS + 1):
         name = f'robot_{i}'
-        nodes.append(WebotsController(
-            robot_name=name,
-            parameters=[{'robot_description': urdf}],
-            respawn=True,
-        ))
+        nodes.append(create_webots_controller(name, urdf, webots_ip))
         v, kappa = ROBOT_PARAMS[name]
         nodes.append(Node(
             package='arena_robots',
@@ -44,10 +75,15 @@ def generate_launch_description():
         ))
 
     return LaunchDescription([
+        start_webots_arg,
+        webots_ip_arg,
         webots,
         *nodes,
-        RegisterEventHandler(OnProcessExit(
-            target_action=webots,
-            on_exit=[EmitEvent(event=Shutdown())],
-        )),
+        RegisterEventHandler(
+            OnProcessExit(
+                target_action=webots,
+                on_exit=[EmitEvent(event=Shutdown())],
+            ),
+            condition=IfCondition(start_webots),
+        ),
     ])

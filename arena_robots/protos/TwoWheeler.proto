@@ -13,32 +13,96 @@ PROTO TwoWheeler [
     rotation IS rotation
     name IS name
     controller IS controller
-    recognitionColors [ 1 0 0 ]
     children [
       # --- body ---
       Shape {
         appearance PBRAppearance { baseColor IS color metalness 0 roughness 0.6 }
         geometry Box { size 0.24 0.14 0.06 }
       }
-      # --- front distance sensor: 110° cone, 4 m range ---
+      # --- front sonar array (7 ultrasonic sensors) ---
       DistanceSensor {
-        name "ds_front"
-        translation 0.12 0 0
-        type "generic"
-        aperture 1.9199          # 110° in radians
-        numberOfRays 5           # rays spread across the aperture
+        name "sonar_0"
+        translation 0.06 0.07 0
+        rotation 0 0 1 1.3090
+        type "sonar"
+        aperture 0.5236
+        numberOfRays 5
         lookupTable [
           0 0 0
-          4 4 0                  # 0–4 m, returned in metres, no noise
+          4 4 0
         ]
       }
-      Camera {
-        name "camera"
+      DistanceSensor {
+        name "sonar_1"
+        translation 0.10 0.07 0
+        rotation 0 0 1 0.8727
+        type "sonar"
+        aperture 0.5236
+        numberOfRays 5
+        lookupTable [
+          0 0 0
+          4 4 0
+        ]
+      }
+      DistanceSensor {
+        name "sonar_2"
+        translation 0.12 0.04 0
+        rotation 0 0 1 0.4363
+        type "sonar"
+        aperture 0.5236
+        numberOfRays 5
+        lookupTable [
+          0 0 0
+          4 4 0
+        ]
+      }
+      DistanceSensor {
+        name "sonar_3"
         translation 0.12 0 0
-        fieldOfView 1.7453          # 100° (horizontal)
-        width 128
-        height 64
-        recognition Recognition { maxRange 4 maxObjects 10 }
+        rotation 0 0 1 0
+        type "sonar"
+        aperture 0.5236
+        numberOfRays 5
+        lookupTable [
+          0 0 0
+          4 4 0
+        ]
+      }
+      DistanceSensor {
+        name "sonar_4"
+        translation 0.12 -0.04 0
+        rotation 0 0 1 -0.4363
+        type "sonar"
+        aperture 0.5236
+        numberOfRays 5
+        lookupTable [
+          0 0 0
+          4 4 0
+        ]
+      }
+      DistanceSensor {
+        name "sonar_5"
+        translation 0.10 -0.07 0
+        rotation 0 0 1 -0.8727
+        type "sonar"
+        aperture 0.5236
+        numberOfRays 5
+        lookupTable [
+          0 0 0
+          4 4 0
+        ]
+      }
+      DistanceSensor {
+        name "sonar_6"
+        translation 0.06 -0.07 0
+        rotation 0 0 1 -1.3090
+        type "sonar"
+        aperture 0.5236
+        numberOfRays 5
+        lookupTable [
+          0 0 0
+          4 4 0
+        ]
       }
       # --- left wheel (+y) ---
       HingeJoint {
