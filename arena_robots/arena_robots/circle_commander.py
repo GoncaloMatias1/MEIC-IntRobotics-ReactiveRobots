@@ -5,15 +5,15 @@ from rclpy.node import Node
 from geometry_msgs.msg import Twist
 from std_msgs.msg import Float32MultiArray
 
-# Sensor angular positions (rad) on the robot spanning 110° FOV: from left (+55°) to right (-55°)
+# Sensor angular positions (rad) on the robot spanning 100° FOV: from left (+37.5°) to right (-37.5°)
 SONAR_ANGLES = [
-    math.radians(55.0),    # sonar_0 (left +55°)
-    math.radians(36.67),   # sonar_1 (front-left +36.67°)
-    math.radians(18.33),   # sonar_2 (front-left-center +18.33°)
-    math.radians(0.0),     # sonar_3 (front-center 0°)
-    math.radians(-18.33),  # sonar_4 (front-right-center -18.33°)
-    math.radians(-36.67),  # sonar_5 (front-right -36.67°)
-    math.radians(-55.0),   # sonar_6 (right -55°)
+    math.radians(37.5),
+    math.radians(25.0),
+    math.radians(12.5),
+    math.radians(0.0),
+    math.radians(-12.5),
+    math.radians(-25.0),
+    math.radians(-37.5),
 ]
 
 
@@ -99,4 +99,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    main()

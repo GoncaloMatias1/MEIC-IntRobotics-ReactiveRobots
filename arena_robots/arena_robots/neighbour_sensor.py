@@ -5,15 +5,15 @@ from std_msgs.msg import Float32MultiArray
 
 MAX_RANGE = 4.0  # m: maximum distance to consider a sonar detection
 
-# Sonar sensors ordered from left to right spanning 110° FOV (-55° to +55°)
+# Sonar sensors ordered from left to right spanning 100° FOV (-37.5° to +37.5°)
 SONAR_CONFIG = [
-    ('sonar_0', math.radians(55.0)),    # left (+55°)
-    ('sonar_1', math.radians(36.67)),   # front-left (+36.67°)
-    ('sonar_2', math.radians(18.33)),   # front-left-center (+18.33°)
-    ('sonar_3', math.radians(0.0)),     # front-center (0°)
-    ('sonar_4', math.radians(-18.33)),  # front-right-center (-18.33°)
-    ('sonar_5', math.radians(-36.67)),  # front-right (-36.67°)
-    ('sonar_6', math.radians(-55.0)),   # right (-55°)
+    ('sonar_0', math.radians(37.5)),    # left
+    ('sonar_1', math.radians(25.0)),
+    ('sonar_2', math.radians(12.5)),
+    ('sonar_3', math.radians(0.0)),     # front-center
+    ('sonar_4', math.radians(-12.5)),
+    ('sonar_5', math.radians(-25.0)),
+    ('sonar_6', math.radians(-37.5)),   # right
 ]
 
 
@@ -39,4 +39,4 @@ class NeighbourSensor:
     def step(self):
         msg = Float32MultiArray()
         msg.data = [float(dev.getValue()) for dev, _ in self.sonars]
-        self.pub.publish(msg)
+        self.pub.publish(msg)

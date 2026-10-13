@@ -19,11 +19,11 @@ PROTO TwoWheeler [
         appearance PBRAppearance { baseColor IS color metalness 0 roughness 0.6 }
         geometry Cylinder { height 0.06 radius 0.10 }
       }
-      # --- front sonar array (7 ultrasonic sensors spanning 110° FOV: -55° to +55°) ---
+      # --- front sonar array (7 ultrasonic sensors spanning 100° FOV: -37.5° to +37.5°) ---
       DistanceSensor {
         name "sonar_0"
-        translation 0.0574 0.0819 0
-        rotation 0 0 1 0.9599
+        translation 0.0793 0.0609 0
+        rotation 0 0 1 0.6545
         type "sonar"
         aperture 0.4363
         numberOfRays 5
@@ -34,8 +34,8 @@ PROTO TwoWheeler [
       }
       DistanceSensor {
         name "sonar_1"
-        translation 0.0802 0.0597 0
-        rotation 0 0 1 0.6400
+        translation 0.0906 0.0423 0
+        rotation 0 0 1 0.4363
         type "sonar"
         aperture 0.4363
         numberOfRays 5
@@ -46,8 +46,8 @@ PROTO TwoWheeler [
       }
       DistanceSensor {
         name "sonar_2"
-        translation 0.0949 0.0315 0
-        rotation 0 0 1 0.3200
+        translation 0.0976 0.0216 0
+        rotation 0 0 1 0.2182
         type "sonar"
         aperture 0.4363
         numberOfRays 5
@@ -70,8 +70,8 @@ PROTO TwoWheeler [
       }
       DistanceSensor {
         name "sonar_4"
-        translation 0.0949 -0.0315 0
-        rotation 0 0 1 -0.3200
+        translation 0.0976 -0.0216 0
+        rotation 0 0 1 -0.2182
         type "sonar"
         aperture 0.4363
         numberOfRays 5
@@ -82,8 +82,8 @@ PROTO TwoWheeler [
       }
       DistanceSensor {
         name "sonar_5"
-        translation 0.0802 -0.0597 0
-        rotation 0 0 1 -0.6400
+        translation 0.0906 -0.0423 0
+        rotation 0 0 1 -0.4363
         type "sonar"
         aperture 0.4363
         numberOfRays 5
@@ -94,8 +94,8 @@ PROTO TwoWheeler [
       }
       DistanceSensor {
         name "sonar_6"
-        translation 0.0574 -0.0819 0
-        rotation 0 0 1 -0.9599
+        translation 0.0793 -0.0609 0
+        rotation 0 0 1 -0.6545
         type "sonar"
         aperture 0.4363
         numberOfRays 5
