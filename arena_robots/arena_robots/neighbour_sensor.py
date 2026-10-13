@@ -3,17 +3,17 @@ import math
 import rclpy
 from std_msgs.msg import Float32MultiArray
 
-MAX_RANGE = 3.5  # m: maximum distance to consider a sonar detection
+MAX_RANGE = 4.0  # m: maximum distance to consider a sonar detection
 
-# Sonar sensors ordered from left to right with their respective angles (rad)
+# Sonar sensors ordered from left to right spanning 110° FOV (-55° to +55°)
 SONAR_CONFIG = [
-    ('sonar_0', math.radians(75.0)),   # left
-    ('sonar_1', math.radians(50.0)),   # front-left
-    ('sonar_2', math.radians(25.0)),   # front-left-center
-    ('sonar_3', math.radians(0.0)),    # front-center
-    ('sonar_4', math.radians(-25.0)),  # front-right-center
-    ('sonar_5', math.radians(-50.0)),  # front-right
-    ('sonar_6', math.radians(-75.0)),  # right
+    ('sonar_0', math.radians(55.0)),    # left (+55°)
+    ('sonar_1', math.radians(36.67)),   # front-left (+36.67°)
+    ('sonar_2', math.radians(18.33)),   # front-left-center (+18.33°)
+    ('sonar_3', math.radians(0.0)),     # front-center (0°)
+    ('sonar_4', math.radians(-18.33)),  # front-right-center (-18.33°)
+    ('sonar_5', math.radians(-36.67)),  # front-right (-36.67°)
+    ('sonar_6', math.radians(-55.0)),   # right (-55°)
 ]
 
 
@@ -37,15 +37,6 @@ class NeighbourSensor:
             Float32MultiArray, 'detections', 1)
 
     def step(self):
-        detections = []
-        for dev, angle in self.sonars:
-            dist = dev.getValue()
-            if dist < MAX_RANGE:
-                detections.append((dist, angle))
-
-        # Sort by distance: closest detection first
-        detections.sort()
-
         msg = Float32MultiArray()
-        msg.data = [float(v) for d in detections for v in d]
+        msg.data = [float(dev.getValue()) for dev, _ in self.sonars]
         self.pub.publish(msg)

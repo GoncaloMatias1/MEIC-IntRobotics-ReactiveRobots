@@ -14,18 +14,18 @@ PROTO TwoWheeler [
     name IS name
     controller IS controller
     children [
-      # --- body ---
+      # --- cylindrical body (Roomba-like upright disc) ---
       Shape {
         appearance PBRAppearance { baseColor IS color metalness 0 roughness 0.6 }
-        geometry Box { size 0.24 0.14 0.06 }
+        geometry Cylinder { height 0.06 radius 0.10 }
       }
-      # --- front sonar array (7 ultrasonic sensors) ---
+      # --- front sonar array (7 ultrasonic sensors spanning 110° FOV: -55° to +55°) ---
       DistanceSensor {
         name "sonar_0"
-        translation 0.06 0.07 0
-        rotation 0 0 1 1.3090
+        translation 0.0574 0.0819 0
+        rotation 0 0 1 0.9599
         type "sonar"
-        aperture 0.5236
+        aperture 0.4363
         numberOfRays 5
         lookupTable [
           0 0 0
@@ -34,10 +34,10 @@ PROTO TwoWheeler [
       }
       DistanceSensor {
         name "sonar_1"
-        translation 0.10 0.07 0
-        rotation 0 0 1 0.8727
+        translation 0.0802 0.0597 0
+        rotation 0 0 1 0.6400
         type "sonar"
-        aperture 0.5236
+        aperture 0.4363
         numberOfRays 5
         lookupTable [
           0 0 0
@@ -46,10 +46,10 @@ PROTO TwoWheeler [
       }
       DistanceSensor {
         name "sonar_2"
-        translation 0.12 0.04 0
-        rotation 0 0 1 0.4363
+        translation 0.0949 0.0315 0
+        rotation 0 0 1 0.3200
         type "sonar"
-        aperture 0.5236
+        aperture 0.4363
         numberOfRays 5
         lookupTable [
           0 0 0
@@ -58,10 +58,10 @@ PROTO TwoWheeler [
       }
       DistanceSensor {
         name "sonar_3"
-        translation 0.12 0 0
+        translation 0.1000 0 0
         rotation 0 0 1 0
         type "sonar"
-        aperture 0.5236
+        aperture 0.4363
         numberOfRays 5
         lookupTable [
           0 0 0
@@ -70,10 +70,10 @@ PROTO TwoWheeler [
       }
       DistanceSensor {
         name "sonar_4"
-        translation 0.12 -0.04 0
-        rotation 0 0 1 -0.4363
+        translation 0.0949 -0.0315 0
+        rotation 0 0 1 -0.3200
         type "sonar"
-        aperture 0.5236
+        aperture 0.4363
         numberOfRays 5
         lookupTable [
           0 0 0
@@ -82,10 +82,10 @@ PROTO TwoWheeler [
       }
       DistanceSensor {
         name "sonar_5"
-        translation 0.10 -0.07 0
-        rotation 0 0 1 -0.8727
+        translation 0.0802 -0.0597 0
+        rotation 0 0 1 -0.6400
         type "sonar"
-        aperture 0.5236
+        aperture 0.4363
         numberOfRays 5
         lookupTable [
           0 0 0
@@ -94,10 +94,10 @@ PROTO TwoWheeler [
       }
       DistanceSensor {
         name "sonar_6"
-        translation 0.06 -0.07 0
-        rotation 0 0 1 -1.3090
+        translation 0.0574 -0.0819 0
+        rotation 0 0 1 -0.9599
         type "sonar"
-        aperture 0.5236
+        aperture 0.4363
         numberOfRays 5
         lookupTable [
           0 0 0
@@ -142,21 +142,21 @@ PROTO TwoWheeler [
       }
       # --- casters (frictionless, see contactProperties in the world) ---
       Solid {
-        translation 0.09 0 -0.03
+        translation 0.07 0 -0.03
         contactMaterial "caster"
         children [ Shape { geometry Sphere { radius 0.02 } } ]
         name "caster front"
         boundingObject Sphere { radius 0.02 }
       }
       Solid {
-        translation -0.09 0 -0.03
+        translation -0.07 0 -0.03
         contactMaterial "caster"
         children [ Shape { geometry Sphere { radius 0.02 } } ]
         name "caster rear"
         boundingObject Sphere { radius 0.02 }
       }
     ]
-    boundingObject Box { size 0.24 0.14 0.06 }
+    boundingObject Cylinder { height 0.06 radius 0.10 }
     physics Physics { mass 1 }
   }
 }

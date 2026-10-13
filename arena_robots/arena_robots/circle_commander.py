@@ -1,84 +1,96 @@
+import math
+
 import rclpy
 from rclpy.node import Node
 from geometry_msgs.msg import Twist
 from std_msgs.msg import Float32MultiArray
 
+# Sensor angular positions (rad) on the robot spanning 110° FOV: from left (+55°) to right (-55°)
+SONAR_ANGLES = [
+    math.radians(55.0),    # sonar_0 (left +55°)
+    math.radians(36.67),   # sonar_1 (front-left +36.67°)
+    math.radians(18.33),   # sonar_2 (front-left-center +18.33°)
+    math.radians(0.0),     # sonar_3 (front-center 0°)
+    math.radians(-18.33),  # sonar_4 (front-right-center -18.33°)
+    math.radians(-36.67),  # sonar_5 (front-right -36.67°)
+    math.radians(-55.0),   # sonar_6 (right -55°)
+]
+
 
 class CircleCommander(Node):
     def __init__(self):
         super().__init__('circle_commander')
-        self.declare_parameter('linear', 0.3)        # m/s nominal linear speed
+        self.declare_parameter('linear', 0.5)        # m/s nominal linear speed
         self.declare_parameter('angular', 0.5)       # rad/s nominal angular speed
-        self.declare_parameter('min_dist', 0.6)      # m: minimum safe distance (stop threshold)
-        self.declare_parameter('slow_dist', 1.2)     # m: distance to start decelerating
-        self.declare_parameter('turn_gain', 2.0)     # steering gain towards detected bearing
-        self.declare_parameter('max_angular', 2.5)   # rad/s maximum angular speed
+        self.declare_parameter('min_dist', 0.30)     # m: minimum safe distance (escape threshold)
+        self.declare_parameter('slow_dist', 0.80)    # m: distance to start decelerating
+        self.declare_parameter('detect_range', 4.0)  # m: maximum detection range (following zone up to 4m)
+        self.declare_parameter('turn_gain', 3.5)     # steering gain towards detected bearing
+        self.declare_parameter('max_angular', 3.5)   # rad/s maximum angular speed
 
         self.pub = self.create_publisher(Twist, 'cmd_vel', 10)
         self.sub = self.create_subscription(
-            Float32MultiArray, 'detections', self.on_detections, 1)
+            Float32MultiArray, 'detections', self.on_sonar, 1)
 
-        self.detections = []
-        self.last_detection_time = None
-        self.create_timer(0.1, self.tick)
+    def on_sonar(self, msg: Float32MultiArray):
+        # Purely reactive sensory-motor mapping: no memory, no internal state, no world model
+        distances = msg.data
+        if len(distances) < len(SONAR_ANGLES):
+            return
 
-    def on_detections(self, msg: Float32MultiArray):
-        if len(msg.data) >= 2:
-            self.detections = [
-                (msg.data[i], msg.data[i + 1])
-                for i in range(0, len(msg.data), 2)
-            ]
-            self.last_detection_time = self.get_clock().now()
-        else:
-            self.detections = []
+        v_nom = float(self.get_parameter('linear').value)
+        w_nom = float(self.get_parameter('angular').value)
+        stop_dist = float(self.get_parameter('min_dist').value)
+        slow_dist = float(self.get_parameter('slow_dist').value)
+        detect_range = float(self.get_parameter('detect_range').value)
+        turn_gain = float(self.get_parameter('turn_gain').value)
+        max_w = float(self.get_parameter('max_angular').value)
 
-    def tick(self):
-        msg = Twist()
+        # Activations from current snapshot of 7 sonars
+        activations = [max(0.0, detect_range - d) for d in distances]
+        total_act = sum(activations)
+        min_dist = min(distances)
 
-        has_detection = False
-        if self.detections and self.last_detection_time is not None:
-            age = (self.get_clock().now() - self.last_detection_time).nanoseconds * 1e-9
-            if age < 0.5:
-                has_detection = True
+        msg_cmd = Twist()
+        if min_dist < stop_dist:
+            # TOO CLOSE: Turn back from the obstacle at an angle to avoid back-and-forth oscillation
+            target_bearing = (
+                sum(act * ang for act, ang in zip(activations, SONAR_ANGLES)) / total_act
+                if total_act > 0.0 else 0.0
+            )
 
-        if has_detection:
-            # Closest detection (detections are sorted by distance)
-            closest_dist, closest_bearing = self.detections[0]
-
-            min_dist = self.get_parameter('min_dist').value
-            slow_dist = self.get_parameter('slow_dist').value
-            v_nom = self.get_parameter('linear').value
-            turn_gain = self.get_parameter('turn_gain').value
-            max_w = self.get_parameter('max_angular').value
-
-            # Weighted bearing for smooth orientation towards the detected obstacle
-            weights = [max(0.0, slow_dist - d) for d, _ in self.detections]
-            total_w = sum(weights)
-            if total_w > 0:
-                target_bearing = sum(w * b for w, (_, b) in zip(weights, self.detections)) / total_w
+            # Turn away from obstacle bearing; if dead ahead, use robot's individual turn bias
+            if target_bearing > 0.05:
+                escape_w = -max_w      # obstacle on left -> turn right
+            elif target_bearing < -0.05:
+                escape_w = max_w       # obstacle on right -> turn left
             else:
-                target_bearing = closest_bearing
+                escape_w = max_w if w_nom >= 0 else -max_w
 
-            # Steer in that direction
+            # Reverse at an angle so the robot arcs back away sharply rather than oscillating
+            escape_v = -0.15
+            msg_cmd.linear.x = float(escape_v)
+            msg_cmd.angular.z = float(escape_w)
+
+        elif total_act > 0.0:
+            # FOLLOWING ZONE: Turn reactively in the detected direction
+            target_bearing = sum(act * ang for act, ang in zip(activations, SONAR_ANGLES)) / total_act
             target_w = max(-max_w, min(max_w, turn_gain * target_bearing))
 
-            # Maintain constant speed until reaching the slow_dist zone,
-            # then adjust velocity so it never gets closer than min_dist.
-            if closest_dist >= slow_dist:
+            # Maintain constant speed when far; smoothly decelerate as it approaches stop_dist
+            if min_dist >= slow_dist:
                 target_v = v_nom
-            elif closest_dist > min_dist:
-                target_v = v_nom * (closest_dist - min_dist) / (slow_dist - min_dist)
             else:
-                target_v = 0.0
+                target_v = v_nom * (min_dist - stop_dist) / (slow_dist - stop_dist)
 
-            msg.linear.x = float(target_v)
-            msg.angular.z = float(target_w)
+            msg_cmd.linear.x = float(target_v)
+            msg_cmd.angular.z = float(target_w)
         else:
-            # When nothing is detected, go in circles with own speed and angle
-            msg.linear.x = float(self.get_parameter('linear').value)
-            msg.angular.z = float(self.get_parameter('angular').value)
+            # FREE ZONE: Pure circular motion with own speed and angle
+            msg_cmd.linear.x = v_nom
+            msg_cmd.angular.z = w_nom
 
-        self.pub.publish(msg)
+        self.pub.publish(msg_cmd)
 
 
 def main():

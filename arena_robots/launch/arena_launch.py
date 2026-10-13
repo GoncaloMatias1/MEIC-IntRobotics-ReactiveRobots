@@ -15,11 +15,11 @@ N_ROBOTS = 5
 
 # (v [m/s], curvatura [1/m]): curvatura > 0 vira à esquerda, < 0 à direita
 ROBOT_PARAMS = {
-    'robot_1': (0.30, 0.5),
-    'robot_2': (0.25, 0.4),
-    'robot_3': (0.35, -0.5),
-    'robot_4': (0.20, 0.6),
-    'robot_5': (0.30, -0.4),
+    'robot_1': (0.50, 0.5),
+    'robot_2': (0.45, 0.4),
+    'robot_3': (0.55, -0.5),
+    'robot_4': (0.40, 0.6),
+    'robot_5': (0.50, -0.4),
 }
 
 
