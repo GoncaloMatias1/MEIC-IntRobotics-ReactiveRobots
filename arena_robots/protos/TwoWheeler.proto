@@ -22,7 +22,7 @@ PROTO TwoWheeler [
       # --- single front lidar sampling a 100° horizontal FOV ---
       Lidar {
         name "lidar_front"
-        translation 0.1 0 0
+        translation 0.16 0 0
         rotation 0 0 1 0
         fieldOfView 1.7453
         horizontalResolution 51

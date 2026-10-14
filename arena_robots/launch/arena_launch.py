@@ -41,10 +41,11 @@ def create_webots_controller(robot_name, urdf, ip_sub):
 
 
 CTRL_ARGS = {
-    'turn_gain': '3.5',
+    'turn_gain': '1.2',
+    'max_angular': '0.8',
     'detect_range': '4.0',
     'min_dist': '0.30',
-    'slow_dist': '0.80',
+    'slow_dist': '1.20',
 }
 
 def generate_launch_description():
