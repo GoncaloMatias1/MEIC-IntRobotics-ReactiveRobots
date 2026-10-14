@@ -7,12 +7,6 @@ EXTERNPROTO "../protos/TwoWheeler.proto"
 
 WorldInfo {
   basicTimeStep 16
-  contactProperties [
-    ContactProperties {
-      material1 "caster"
-      coulombFriction [ 0 ]
-    }
-  ]
 }
 Viewpoint {
   orientation -0.3 0.3 0.9 1.6
@@ -22,6 +16,7 @@ TexturedBackground { }
 TexturedBackgroundLight { }
 CircleArena {
   radius 10
+  wallThickness 0.05
   wallHeight 0.3
 }
 

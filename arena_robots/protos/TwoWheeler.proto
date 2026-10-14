@@ -19,18 +19,19 @@ PROTO TwoWheeler [
         appearance PBRAppearance { baseColor IS color metalness 0 roughness 0.6 }
         geometry Cylinder { height 0.06 radius 0.10 }
       }
-      # --- single front sonar spanning the previous array's 100° FOV ---
-      DistanceSensor {
-        name "sonar_front"
+      # --- single front lidar sampling a 100° horizontal FOV ---
+      Lidar {
+        name "lidar_front"
         translation 0.1 0 0
         rotation 0 0 1 0
-        type "sonar"
-        aperture 1.7453
-        numberOfRays 35
-        lookupTable [
-          0 0 0
-          4 4 0
-        ]
+        fieldOfView 1.7453
+        horizontalResolution 51
+        numberOfLayers 1
+        verticalFieldOfView 0.1
+        minRange 0.05
+        maxRange 4
+        type "fixed"
+        noise 0
       }
       # --- left wheel (+y) ---
       HingeJoint {
@@ -68,23 +69,17 @@ PROTO TwoWheeler [
           physics Physics { }
         }
       }
-      # --- casters (frictionless, see contactProperties in the world) ---
-      Solid {
+      # --- visual caster wheels; the driven wheels support the robot ---
+      Transform {
         translation 0.07 0 -0.03
-        contactMaterial "caster"
         children [ Shape { geometry Sphere { radius 0.02 } } ]
-        name "caster front"
-        boundingObject Sphere { radius 0.02 }
       }
-      Solid {
+      Transform {
         translation -0.07 0 -0.03
-        contactMaterial "caster"
         children [ Shape { geometry Sphere { radius 0.02 } } ]
-        name "caster rear"
-        boundingObject Sphere { radius 0.02 }
       }
     ]
     boundingObject Cylinder { height 0.06 radius 0.10 }
-    physics Physics { mass 1 }
+    physics Physics { density -1 mass 1 }
   }
 }

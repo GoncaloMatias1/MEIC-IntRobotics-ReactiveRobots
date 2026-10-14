@@ -1,7 +1,7 @@
 import rclpy
 from std_msgs.msg import Float32MultiArray
 
-MAX_RANGE = 4.0  # m: maximum distance to consider a sonar detection
+MAX_RANGE = 4.0  # m: maximum distance represented in the scan
 
 
 class NeighbourSensor:
@@ -10,10 +10,10 @@ class NeighbourSensor:
         name = self.robot.getName()
         step = int(self.robot.getBasicTimeStep())
 
-        self.sonar = self.robot.getDevice('sonar_front')
-        if self.sonar is None:
-            raise RuntimeError(f'{name} is missing its front sonar device')
-        self.sonar.enable(step)
+        self.lidar = self.robot.getDevice('lidar_front')
+        if self.lidar is None:
+            raise RuntimeError(f'{name} is missing its front lidar device')
+        self.lidar.enable(step)
 
         if not rclpy.ok():
             rclpy.init(args=None)
@@ -23,5 +23,8 @@ class NeighbourSensor:
 
     def step(self):
         msg = Float32MultiArray()
-        msg.data = [float(self.sonar.getValue())]
+        msg.data = [
+            min(float(distance), MAX_RANGE)
+            for distance in self.lidar.getRangeImage()
+        ]
         self.pub.publish(msg)

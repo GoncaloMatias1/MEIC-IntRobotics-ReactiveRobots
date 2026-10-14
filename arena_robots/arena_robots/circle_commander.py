@@ -1,10 +1,17 @@
+import math
+
 import rclpy
 from rclpy.node import Node
 from geometry_msgs.msg import Twist
 from std_msgs.msg import Float32MultiArray
 
-# One front-facing sonar covers the same 100° FOV as the previous array.
-SONAR_ANGLES = [0.0]
+LIDAR_HORIZONTAL_RESOLUTION = 51
+LIDAR_FIELD_OF_VIEW = math.radians(100.0)
+LIDAR_ANGLES = [
+    -LIDAR_FIELD_OF_VIEW / 2
+    + index * LIDAR_FIELD_OF_VIEW / (LIDAR_HORIZONTAL_RESOLUTION - 1)
+    for index in range(LIDAR_HORIZONTAL_RESOLUTION)
+]
 
 
 class CircleCommander(Node):
@@ -20,12 +27,12 @@ class CircleCommander(Node):
 
         self.pub = self.create_publisher(Twist, 'cmd_vel', 10)
         self.sub = self.create_subscription(
-            Float32MultiArray, 'detections', self.on_sonar, 1)
+            Float32MultiArray, 'detections', self.on_lidar, 1)
 
-    def on_sonar(self, msg: Float32MultiArray):
+    def on_lidar(self, msg: Float32MultiArray):
         # Purely reactive sensory-motor mapping: no memory, no internal state, no world model
         distances = msg.data
-        if len(distances) < len(SONAR_ANGLES):
+        if len(distances) != LIDAR_HORIZONTAL_RESOLUTION:
             return
 
         v_nom = float(self.get_parameter('linear').value)
@@ -36,7 +43,7 @@ class CircleCommander(Node):
         turn_gain = float(self.get_parameter('turn_gain').value)
         max_w = float(self.get_parameter('max_angular').value)
 
-        # Activations from the current front-sonar reading
+        # Activations from the current front-lidar scan
         activations = [max(0.0, detect_range - d) for d in distances]
         total_act = sum(activations)
         min_dist = min(distances)
@@ -45,7 +52,7 @@ class CircleCommander(Node):
         if min_dist < stop_dist:
             # TOO CLOSE: Turn back from the obstacle at an angle to avoid back-and-forth oscillation
             target_bearing = (
-                sum(act * ang for act, ang in zip(activations, SONAR_ANGLES)) / total_act
+                sum(act * ang for act, ang in zip(activations, LIDAR_ANGLES)) / total_act
                 if total_act > 0.0 else 0.0
             )
 
@@ -64,7 +71,7 @@ class CircleCommander(Node):
 
         elif total_act > 0.0:
             # FOLLOWING ZONE: Turn reactively in the detected direction
-            target_bearing = sum(act * ang for act, ang in zip(activations, SONAR_ANGLES)) / total_act
+            target_bearing = sum(act * ang for act, ang in zip(activations, LIDAR_ANGLES)) / total_act
             target_w = max(-max_w, min(max_w, turn_gain * target_bearing))
 
             # Maintain constant speed when far; smoothly decelerate as it approaches stop_dist
