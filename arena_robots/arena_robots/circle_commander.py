@@ -1,20 +1,10 @@
-import math
-
 import rclpy
 from rclpy.node import Node
 from geometry_msgs.msg import Twist
 from std_msgs.msg import Float32MultiArray
 
-# Sensor angular positions (rad) on the robot spanning 100° FOV: from left (+37.5°) to right (-37.5°)
-SONAR_ANGLES = [
-    math.radians(37.5),
-    math.radians(25.0),
-    math.radians(12.5),
-    math.radians(0.0),
-    math.radians(-12.5),
-    math.radians(-25.0),
-    math.radians(-37.5),
-]
+# One front-facing sonar covers the same 100° FOV as the previous array.
+SONAR_ANGLES = [0.0]
 
 
 class CircleCommander(Node):
@@ -46,7 +36,7 @@ class CircleCommander(Node):
         turn_gain = float(self.get_parameter('turn_gain').value)
         max_w = float(self.get_parameter('max_angular').value)
 
-        # Activations from current snapshot of 7 sonars
+        # Activations from the current front-sonar reading
         activations = [max(0.0, detect_range - d) for d in distances]
         total_act = sum(activations)
         min_dist = min(distances)
