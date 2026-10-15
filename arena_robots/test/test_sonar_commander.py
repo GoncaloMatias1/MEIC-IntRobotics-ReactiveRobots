@@ -1,0 +1,47 @@
+import math
+
+from arena_robots.circle_commander import compute_sonar_cmd
+
+
+def test_sonar_out_of_range():
+    # When distance is beyond detect_range or max_range, or invalid, no steering command
+    assert compute_sonar_cmd(
+        distance=4.5, min_range=0.05, max_range=4.0,
+        v_nom=0.75, w_nom=0.25, stop_dist=1.0, detect_range=4.0, max_w=1.0
+    ) is None
+
+    assert compute_sonar_cmd(
+        distance=float('inf'), min_range=0.05, max_range=4.0,
+        v_nom=0.75, w_nom=0.25, stop_dist=1.0, detect_range=4.0, max_w=1.0
+    ) is None
+
+    assert compute_sonar_cmd(
+        distance=0.01, min_range=0.05, max_range=4.0,
+        v_nom=0.75, w_nom=0.25, stop_dist=1.0, detect_range=4.0, max_w=1.0
+    ) is None
+
+
+def test_sonar_escape_turn_away():
+    # Too close: distance < stop_dist (1.0m) -> sharp evasion
+    # Robot with positive curvature (counter-clockwise / left) turns away
+    cmd_ccw = compute_sonar_cmd(
+        distance=0.8, min_range=0.05, max_range=4.0,
+        v_nom=0.75, w_nom=0.5, stop_dist=1.0, detect_range=4.0, max_w=1.0
+    )
+    assert math.isclose(cmd_ccw, 2.75, abs_tol=1e-5)
+
+    # Robot with negative curvature (clockwise / right) turns away in opposite direction
+    cmd_cw = compute_sonar_cmd(
+        distance=0.8, min_range=0.05, max_range=4.0,
+        v_nom=0.75, w_nom=-0.5, stop_dist=1.0, detect_range=4.0, max_w=1.0
+    )
+    assert math.isclose(cmd_cw, -2.75, abs_tol=1e-5)
+
+
+def test_sonar_following_zone():
+    # In following zone: stop_dist <= distance < detect_range
+    cmd = compute_sonar_cmd(
+        distance=2.5, min_range=0.05, max_range=4.0,
+        v_nom=0.75, w_nom=0.4, stop_dist=1.0, detect_range=4.0, max_w=1.0
+    )
+    assert math.isclose(cmd, 0.4, abs_tol=1e-5)

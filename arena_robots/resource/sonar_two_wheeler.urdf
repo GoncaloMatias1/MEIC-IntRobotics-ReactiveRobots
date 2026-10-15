@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<robot name="SonarTwoWheeler">
+  <webots>
+    <device reference="sonar_front" type="DistanceSensor">
+      <ros>
+        <topicName>sonar_front</topicName>
+        <alwaysOn>true</alwaysOn>
+      </ros>
+    </device>
+    <plugin type="arena_robots.driver.TwoWheelDriver" />
+  </webots>
+</robot>

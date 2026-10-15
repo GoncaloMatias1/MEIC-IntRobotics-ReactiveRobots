@@ -1,9 +1,9 @@
 import math
 
+from geometry_msgs.msg import Twist
 import rclpy
 from rclpy.node import Node
-from geometry_msgs.msg import Twist
-from sensor_msgs.msg import LaserScan
+from sensor_msgs.msg import LaserScan, Range
 
 ROBOT_RADIUS = 0.1
 
@@ -68,17 +68,80 @@ def find_compact_target(scan, detect_range):
     return min(candidates, key=lambda candidate: candidate[0])
 
 
+def compute_sonar_cmd(
+    distance: float,
+    min_range: float,
+    max_range: float,
+    v_nom: float,
+    w_nom: float,
+    stop_dist: float,
+    detect_range: float,
+    max_w: float,
+):
+    """Compute angular velocity command from a single front sonar distance."""
+    if (
+        not math.isfinite(distance)
+        or distance < min_range
+        or distance >= detect_range
+        or distance >= max_range
+    ):
+        return None
+
+    if distance < stop_dist:
+        # TOO CLOSE: collision escape threshold. Steer away using robot turn bias.
+        return (max_w * 2.75) if w_nom >= 0 else (-max_w * 2.75)
+    else:
+        # FOLLOWING ZONE: detected neighbour in the front 100° cone.
+        return w_nom
+
+
 class CircleCommander(Node):
     def __init__(self):
         super().__init__('circle_commander')
-        self.declare_parameter('linear', 0.75)        # m/s nominal linear speed
-        self.declare_parameter('min_dist', 1.0)     # m: minimum safe distance (escape threshold)
-        self.declare_parameter('detect_range', 4.0)  # m: maximum detection range (following zone up to 4m)
-        self.declare_parameter('max_angular', 1.0)   # rad/s maximum angular speed
+        self.declare_parameter('linear', 0.75)         # m/s nominal linear speed
+        self.declare_parameter('angular', 0.25)        # rad/s nominal angular speed / curvature
+        self.declare_parameter('min_dist', 1.0)        # m: minimum safe distance (escape)
+        self.declare_parameter('detect_range', 4.0)    # m: maximum detection range (up to 4m)
+        self.declare_parameter('max_angular', 1.0)     # rad/s maximum angular speed
+        self.declare_parameter('sensor_type', 'auto')  # 'lidar', 'sonar', or 'auto'
 
         self.pub = self.create_publisher(Twist, 'cmd_vel', 10)
-        self.sub = self.create_subscription(
-            LaserScan, 'lidar_front', self.on_lidar, 1)
+
+        sensor_type = self.get_parameter('sensor_type').value
+        if sensor_type in ('lidar', 'auto'):
+            self.sub_lidar = self.create_subscription(
+                LaserScan, 'lidar_front', self.on_lidar, 1
+            )
+        if sensor_type in ('sonar', 'auto'):
+            self.sub_sonar = self.create_subscription(
+                Range, 'sonar_front', self.on_sonar, 1
+            )
+
+    def on_sonar(self, msg: Range):
+        # Purely reactive sensory-motor mapping for single sonar with 100° FOV
+        v_nom = float(self.get_parameter('linear').value)
+        w_nom = float(self.get_parameter('angular').value)
+        stop_dist = float(self.get_parameter('min_dist').value)
+        detect_range = float(self.get_parameter('detect_range').value)
+        max_w = float(self.get_parameter('max_angular').value)
+
+        angular_z = compute_sonar_cmd(
+            msg.range,
+            msg.min_range,
+            msg.max_range,
+            v_nom,
+            w_nom,
+            stop_dist,
+            detect_range,
+            max_w,
+        )
+
+        if angular_z is None:
+            return
+
+        msg_cmd = Twist()
+        msg_cmd.angular.z = float(angular_z)
+        self.pub.publish(msg_cmd)
 
     def on_lidar(self, msg: LaserScan):
         # Purely reactive sensory-motor mapping: no memory, no internal state, no world model
@@ -103,13 +166,13 @@ class CircleCommander(Node):
                     escape_w = -max_w * 2.75
                 else:
                     escape_w = max_w * 2.75
-                
+
                 msg_cmd.angular.z = escape_w
-            
+
             else:
                 follow_w = 3 * v_nom * math.sin(target_bearing) / (min_dist / 2)
                 msg_cmd.angular.z = follow_w
-                        
+
         elif valid_distances:
             min_distance_idx = min(range(len(distances)), key=lambda i: distances[i])
             obstacle_bearing = msg.angle_min + min_distance_idx * msg.angle_increment
@@ -118,9 +181,9 @@ class CircleCommander(Node):
             else:
                 escape_w = max_w
             msg_cmd.angular.z = escape_w
-                        
+
         else:
-            #msg_cmd.angular.z = 0.5 #arena becomes less chaotic with default angular velocity
+            # msg_cmd.angular.z = 0.5  # default angular velocity
             return
 
         self.pub.publish(msg_cmd)
