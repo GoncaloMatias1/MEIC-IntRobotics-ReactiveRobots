@@ -100,9 +100,9 @@ class CircleCommander(Node):
             if min_dist < stop_dist:
                 # Blend from following toward steering away as the neighbour gets close.
                 if target_bearing > 0:
-                    escape_w = -max_w
+                    escape_w = -max_w * 2.75
                 else:
-                    escape_w = max_w
+                    escape_w = max_w * 2.75
                 
                 msg_cmd.angular.z = escape_w
             
