@@ -22,7 +22,7 @@ PROTO TwoWheeler [
       # --- single front lidar sampling a 100° horizontal FOV ---
       Lidar {
         name "lidar_front"
-        translation 0.16 0 0
+        translation 0.11 0 0
         rotation 0 0 1 0
         fieldOfView 1.7453
         horizontalResolution 51
@@ -69,14 +69,33 @@ PROTO TwoWheeler [
           physics Physics { }
         }
       }
-      # --- visual caster wheels; the driven wheels support the robot ---
-      Transform {
+
+      # --- physical front caster sphere ---
+      Solid {
         translation 0.07 0 -0.03
-        children [ Shape { geometry Sphere { radius 0.02 } } ]
+        children [
+          Shape {
+            appearance PBRAppearance { baseColor 0.2 0.2 0.2 roughness 0.1 }
+            geometry Sphere { radius 0.02 }
+          }
+        ]
+        name "front_caster"
+        boundingObject Sphere { radius 0.02 }
+        physics Physics { density -1 mass 0.05 }
       }
-      Transform {
+
+      # --- physical rear caster sphere ---
+      Solid {
         translation -0.07 0 -0.03
-        children [ Shape { geometry Sphere { radius 0.02 } } ]
+        children [
+          Shape {
+            appearance PBRAppearance { baseColor 0.2 0.2 0.2 roughness 0.1 }
+            geometry Sphere { radius 0.02 }
+          }
+        ]
+        name "rear_caster"
+        boundingObject Sphere { radius 0.02 }
+        physics Physics { density -1 mass 0.05 }
       }
     ]
     boundingObject Cylinder { height 0.06 radius 0.10 }

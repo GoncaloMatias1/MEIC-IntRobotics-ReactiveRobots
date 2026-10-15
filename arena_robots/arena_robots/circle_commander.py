@@ -71,13 +71,10 @@ def find_compact_target(scan, detect_range):
 class CircleCommander(Node):
     def __init__(self):
         super().__init__('circle_commander')
-        self.declare_parameter('linear', 0.5)        # m/s nominal linear speed
-        self.declare_parameter('angular', 0.5)       # rad/s nominal angular speed
-        self.declare_parameter('min_dist', 0.30)     # m: minimum safe distance (escape threshold)
-        self.declare_parameter('slow_dist', 1.20)    # m: distance to start decelerating
+        self.declare_parameter('linear', 0.75)        # m/s nominal linear speed
+        self.declare_parameter('min_dist', 1.0)     # m: minimum safe distance (escape threshold)
         self.declare_parameter('detect_range', 4.0)  # m: maximum detection range (following zone up to 4m)
-        self.declare_parameter('turn_gain', 1.2)     # steering gain towards detected bearing
-        self.declare_parameter('max_angular', 0.8)   # rad/s maximum angular speed
+        self.declare_parameter('max_angular', 1.0)   # rad/s maximum angular speed
 
         self.pub = self.create_publisher(Twist, 'cmd_vel', 10)
         self.sub = self.create_subscription(
@@ -90,11 +87,8 @@ class CircleCommander(Node):
             return
 
         v_nom = float(self.get_parameter('linear').value)
-        w_nom = float(self.get_parameter('angular').value)
         stop_dist = float(self.get_parameter('min_dist').value)
-        slow_dist = float(self.get_parameter('slow_dist').value)
         detect_range = float(self.get_parameter('detect_range').value)
-        turn_gain = float(self.get_parameter('turn_gain').value)
         max_w = float(self.get_parameter('max_angular').value)
 
         valid_distances = [d for d in distances if math.isfinite(d)]
@@ -103,78 +97,31 @@ class CircleCommander(Node):
         msg_cmd = Twist()
         if target is not None:
             min_dist, target_bearing = target
-            follow_w = max(-max_w, min(max_w, turn_gain * target_bearing))
-
-            # Blend from following toward steering away as the neighbour gets close.
-            if target_bearing > 0.02:
+            if min_dist < stop_dist:
+                # Blend from following toward steering away as the neighbour gets close.
+                if target_bearing > 0:
+                    escape_w = -max_w
+                else:
+                    escape_w = max_w
+                
+                msg_cmd.angular.z = escape_w
+            
+            else:
+                follow_w = 3 * v_nom * math.sin(target_bearing) / (min_dist / 2)
+                msg_cmd.angular.z = follow_w
+                        
+        elif valid_distances:
+            min_distance_idx = min(range(len(distances)), key=lambda i: distances[i])
+            obstacle_bearing = msg.angle_min + min_distance_idx * msg.angle_increment
+            if obstacle_bearing > 0:
                 escape_w = -max_w
-            elif target_bearing < -0.02:
+            else:
                 escape_w = max_w
-            else:
-                escape_w = 0.0
-
-            avoid_weight = max(
-                0.0,
-                min(1.0, (slow_dist - min_dist) / (slow_dist - stop_dist)),
-            )
-            msg_cmd.angular.z = (
-                (1.0 - avoid_weight) * follow_w + avoid_weight * escape_w
-            )
-
-            if min_dist >= stop_dist:
-                speed_factor = 0.25 + 0.75 * min(
-                    1.0, (min_dist - stop_dist) / (slow_dist - stop_dist)
-                )
-                msg_cmd.linear.x = float(v_nom * speed_factor)
-            else:
-                close_weight = max(
-                    0.0, min(1.0, (stop_dist - min_dist) / stop_dist)
-                )
-                msg_cmd.linear.x = float(
-                    0.25 * v_nom * (1.0 - close_weight) - 0.20 * close_weight
-                )
-        elif valid_distances and min(valid_distances) < slow_dist:
-            # Broad returns are obstacles such as the arena wall, not neighbours.
-            min_dist = min(valid_distances)
-            obstacle_weights = [
-                max(0.0, slow_dist - distance)
-                if math.isfinite(distance) else 0.0
-                for distance in distances
-            ]
-            total_weight = sum(obstacle_weights)
-            obstacle_bearing = sum(
-                weight * (msg.angle_min + index * msg.angle_increment)
-                for index, weight in enumerate(obstacle_weights)
-            ) / total_weight if total_weight > 0.0 else 0.0
-            avoid_weight = max(
-                0.0,
-                min(1.0, (slow_dist - min_dist) / (slow_dist - stop_dist)),
-            )
-            if obstacle_bearing > 0.02:
-                escape_w = -max_w
-            elif obstacle_bearing < -0.02:
-                escape_w = max_w
-            else:
-                escape_w = max_w if w_nom >= 0 else -max_w
-            msg_cmd.angular.z = float(
-                (1.0 - avoid_weight) * w_nom + avoid_weight * escape_w
-            )
-            if min_dist >= stop_dist:
-                speed_factor = 0.25 + 0.75 * min(
-                    1.0, (min_dist - stop_dist) / (slow_dist - stop_dist)
-                )
-                msg_cmd.linear.x = float(v_nom * speed_factor)
-            else:
-                close_weight = max(
-                    0.0, min(1.0, (stop_dist - min_dist) / stop_dist)
-                )
-                msg_cmd.linear.x = float(
-                    0.25 * v_nom * (1.0 - close_weight) - 0.20 * close_weight
-                )
+            msg_cmd.angular.z = escape_w
+                        
         else:
-            # FREE ZONE: Pure circular motion with own speed and angle
-            msg_cmd.linear.x = v_nom
-            msg_cmd.angular.z = w_nom
+            #msg_cmd.angular.z = 0.5 #arena becomes less chaotic with default angular velocity
+            return
 
         self.pub.publish(msg_cmd)
 
