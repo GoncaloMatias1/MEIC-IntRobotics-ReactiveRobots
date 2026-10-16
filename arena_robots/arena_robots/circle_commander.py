@@ -7,6 +7,7 @@ from rclpy.node import Node
 from sensor_msgs.msg import LaserScan, Range
 
 ROBOT_RADIUS = 0.1
+PIVOT_DIST = 0.25
 
 
 def get_robot_params(seed_val, n_robots=5):
@@ -190,7 +191,12 @@ class CircleCommander(Node):
 
         msg_cmd = Twist()
         msg_cmd.linear.x = v_nom
-        if target is not None:
+        if avoid and valid_distances and min(valid_distances) < PIVOT_DIST:
+            idx = min(range(len(distances)), key=lambda i: distances[i])
+            bearing = msg.angle_min + idx * msg.angle_increment
+            msg_cmd.linear.x = 0.0
+            msg_cmd.angular.z = -2.75 * max_w if bearing > 0 else 2.75 * max_w
+        elif target is not None:
             min_dist, target_bearing = target
             if avoid and min_dist < stop_dist:
                 # Too close: steer away from the neighbour

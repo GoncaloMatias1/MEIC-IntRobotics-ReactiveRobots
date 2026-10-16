@@ -54,8 +54,7 @@ class TwoWheelDriver:
         self.node.create_subscription(Twist, 'cmd_vel', self._on_cmd, 1)
 
     def _on_cmd(self, msg):
-        if msg.linear.x > 0.0:
-            self.v = msg.linear.x
+        self.v = msg.linear.x
         self.w = msg.angular.z
 
     def step(self):
