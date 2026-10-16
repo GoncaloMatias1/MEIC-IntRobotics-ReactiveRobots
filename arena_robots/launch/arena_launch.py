@@ -64,6 +64,8 @@ CTRL_ARGS = {
     'stop_dist': '1.0',
     'detect_range': '4.0',
     'max_w': '1.0',
+    'follow_gain': '6.0',
+    'avoid': '1.0',
 }
 
 
@@ -89,6 +91,8 @@ def launch_setup(context, *args, **kwargs):
         'min_dist': ParameterValue(LaunchConfiguration('stop_dist'), value_type=float),
         'detect_range': ParameterValue(LaunchConfiguration('detect_range'), value_type=float),
         'max_angular': ParameterValue(LaunchConfiguration('max_w'), value_type=float),
+        'follow_gain': ParameterValue(LaunchConfiguration('follow_gain'), value_type=float),
+        'avoid': ParameterValue(LaunchConfiguration('avoid'), value_type=float),
     }
 
     robot_params = get_robot_params(seed_val)

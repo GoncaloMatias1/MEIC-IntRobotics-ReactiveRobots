@@ -119,6 +119,8 @@ class CircleCommander(Node):
         self.declare_parameter('detect_range', 4.0)    # m: maximum detection range (up to 4m)
         self.declare_parameter('max_angular', 1.0)     # rad/s maximum angular speed
         self.declare_parameter('sensor_type', 'auto')  # 'lidar', 'sonar', or 'auto'
+        self.declare_parameter('follow_gain', 6.0)     # 0.0 desliga o following
+        self.declare_parameter('avoid', 1.0)           # 0.0 desliga as fugas
 
         self.pub = self.create_publisher(Twist, 'cmd_vel', 10)
 
@@ -171,6 +173,8 @@ class CircleCommander(Node):
         stop_dist = float(self.get_parameter('min_dist').value)
         detect_range = float(self.get_parameter('detect_range').value)
         max_w = float(self.get_parameter('max_angular').value)
+        follow_gain = float(self.get_parameter('follow_gain').value)
+        avoid = float(self.get_parameter('avoid').value) > 0.5
 
         valid_distances = [d for d in distances if math.isfinite(d)]
         target = find_compact_target(msg, detect_range)
@@ -179,30 +183,24 @@ class CircleCommander(Node):
         msg_cmd.linear.x = v_nom
         if target is not None:
             min_dist, target_bearing = target
-            if min_dist < stop_dist:
-                # Blend from following toward steering away as the neighbour gets close.
-                if target_bearing > 0:
-                    escape_w = -max_w * 2.75
-                else:
-                    escape_w = max_w * 2.75
-
-                msg_cmd.angular.z = escape_w
-
+            if avoid and min_dist < stop_dist:
+                # Too close: steer away from the neighbour
+                msg_cmd.angular.z = (
+                    -max_w * 2.75 if target_bearing > 0 else max_w * 2.75
+                )
+            elif follow_gain > 0.0:
+                # Following: turn towards the nearest neighbour
+                msg_cmd.angular.z = (
+                    follow_gain * v_nom * math.sin(target_bearing) / min_dist
+                )
             else:
-                follow_w = 3 * v_nom * math.sin(target_bearing) / (min_dist / 2)
-                msg_cmd.angular.z = follow_w
-
-        elif valid_distances:
-            min_distance_idx = min(range(len(distances)), key=lambda i: distances[i])
-            obstacle_bearing = msg.angle_min + min_distance_idx * msg.angle_increment
-            if obstacle_bearing > 0:
-                escape_w = -max_w
-            else:
-                escape_w = max_w
-            msg_cmd.angular.z = escape_w
-
+                msg_cmd.angular.z = w_nom
+        elif avoid and valid_distances:
+            # Wide object (wall): steer away from the nearest return
+            idx = min(range(len(distances)), key=lambda i: distances[i])
+            obstacle_bearing = msg.angle_min + idx * msg.angle_increment
+            msg_cmd.angular.z = -max_w if obstacle_bearing > 0 else max_w
         else:
-            # Idle: no target or obstacle detected -> keep idle turning angle
             msg_cmd.angular.z = w_nom
 
         self.pub.publish(msg_cmd)
