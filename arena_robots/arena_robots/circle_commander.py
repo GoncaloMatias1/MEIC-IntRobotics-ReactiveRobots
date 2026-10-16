@@ -135,7 +135,7 @@ class CircleCommander(Node):
             )
 
     def on_sonar(self, msg: Range):
-        # Purely reactive sensory-motor mapping for single sonar with 100° FOV
+        # Purely reactive sensory-motor mapping for single sonar
         v_nom = float(self.get_parameter('linear').value)
         w_nom = float(self.get_parameter('angular').value)
         stop_dist = float(self.get_parameter('min_dist').value)
@@ -154,12 +154,21 @@ class CircleCommander(Node):
         )
 
         msg_cmd = Twist()
-        msg_cmd.linear.x = v_nom
         if angular_z is None:
             # Idle: no obstacle or neighbour in range -> keep idle turning angle
+            msg_cmd.linear.x = v_nom
             msg_cmd.angular.z = w_nom
         else:
+            # Obstacle / neighbour detected: decelerate smoothly to prevent rushing into walls
+            if msg.range < stop_dist:
+                # Evasion mode: low linear speed to allow tight in-place turning
+                msg_cmd.linear.x = max(0.08, v_nom * 0.25)
+            else:
+                # Following zone: adapt speed smoothly with distance
+                ratio = (msg.range - stop_dist) / max(0.01, detect_range - stop_dist)
+                msg_cmd.linear.x = max(0.15, v_nom * (0.35 + 0.65 * ratio))
             msg_cmd.angular.z = float(angular_z)
+
         self.pub.publish(msg_cmd)
 
     def on_lidar(self, msg: LaserScan):

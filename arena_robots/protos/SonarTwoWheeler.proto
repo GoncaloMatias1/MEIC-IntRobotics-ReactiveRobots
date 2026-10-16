@@ -30,14 +30,16 @@ PROTO SonarTwoWheeler [
           }
         ]
       }
-      # --- single front sonar with 100° FOV (1.74533 rad) and 4m range ---
+      # --- front sonar sensor ---
+      # Aperture 0.6 rad (~34°) tilted upward by 0.30 rad (~17°) so bottom rays are horizontal
+      # and all 120 rays are densely concentrated where other robots and obstacles are.
       DistanceSensor {
         name "sonar_front"
-        translation 0.11 0 0
-        rotation 0 0 1 0
+        translation 0.11 0 0.01
+        rotation 0 1 0 -0.30
         type "sonar"
-        aperture 1.74533
-        numberOfRays 35
+        aperture 0.6
+        numberOfRays 120
         lookupTable [
           0.05 0.05 0
           4.0 4.0 0
