@@ -61,7 +61,7 @@ class MetricsRecorder(Node):
         self.declare_parameter('experiment_name', 'experiment')
         self.declare_parameter('n_robots', 5)
         self.declare_parameter('webots_ip', '127.0.0.1')
-        self.declare_parameter('auto_shutdown', True)
+        self.declare_parameter('auto_shutdown', False)
 
         self.duration = float(self.get_parameter('duration').value)
         self.warmup = float(self.get_parameter('warmup').value)
@@ -218,7 +218,13 @@ class MetricsRecorder(Node):
 
     def finish_and_save(self):
         """Aggregate post-warmup statistics, save to disk, and exit cleanly."""
+        if self.is_finished:
+            return
         self.is_finished = True
+
+        if hasattr(self, 'timer') and self.timer is not None:
+            self.timer.cancel()
+
         os.makedirs(self.results_dir, exist_ok=True)
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
 
@@ -256,8 +262,14 @@ class MetricsRecorder(Node):
         self.get_logger().info('=' * 65)
 
         if self.auto_shutdown and self.supervisor:
+            self.get_logger().info('Auto-shutdown enabled: quitting simulation...')
             self.supervisor.simulationQuit(0)
             sys.exit(0)
+        else:
+            self.get_logger().info(
+                'Metrics recording finished and saved to disk. '
+                'Simulation will continue running without collecting more metrics.'
+            )
 
     def _compute_summary(
         self, records: List[Dict[str, Any]], timestamp: str

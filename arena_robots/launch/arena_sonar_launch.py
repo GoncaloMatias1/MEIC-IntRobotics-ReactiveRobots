@@ -137,6 +137,9 @@ def launch_setup(context, *args, **kwargs):
     duration = float(context.launch_configurations.get('duration', '60.0'))
     warmup = float(context.launch_configurations.get('warmup', '5.0'))
     results_dir = context.launch_configurations.get('results_dir', 'experiment_results')
+    auto_shutdown = context.launch_configurations.get(
+        'auto_shutdown', 'false'
+    ).lower() in ('true', '1')
 
     if record_metrics:
         experiment_name = f'sonar_seed_{seed_val}'
@@ -150,7 +153,7 @@ def launch_setup(context, *args, **kwargs):
                 'experiment_name': experiment_name,
                 'n_robots': N_ROBOTS,
                 'webots_ip': webots_ip,
-                'auto_shutdown': True,
+                'auto_shutdown': auto_shutdown,
             }],
         ))
 
@@ -203,6 +206,11 @@ def generate_launch_description():
         default_value='experiment_results',
         description='Directory to store metrics CSV and summary JSON',
     )
+    auto_shutdown_arg = DeclareLaunchArgument(
+        'auto_shutdown',
+        default_value='false',
+        description='Whether to automatically shutdown simulation after metrics recording (default: false)',
+    )
     ctrl_arg_decls = [
         DeclareLaunchArgument(k, default_value=v)
         for k, v in CTRL_ARGS.items()
@@ -216,6 +224,7 @@ def generate_launch_description():
         duration_arg,
         warmup_arg,
         results_dir_arg,
+        auto_shutdown_arg,
         *ctrl_arg_decls,
         OpaqueFunction(function=launch_setup),
     ])
