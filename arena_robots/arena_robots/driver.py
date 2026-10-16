@@ -6,6 +6,7 @@ import rclpy
 
 WHEEL_RADIUS = 0.05   # m
 TRACK = 0.18          # m, distance between the wheels
+MAX_WHEEL_SPEED = 20.0
 
 
 class TwoWheelDriver:
@@ -24,8 +25,8 @@ class TwoWheelDriver:
         self.node = rclpy.create_node('two_wheel_driver', namespace=name)
 
         self.node.declare_parameter('seed', 0)
-        self.node.declare_parameter('linear', 0.5)
-        self.node.declare_parameter('angular', 0.25)
+        self.node.declare_parameter('linear', 0.0)
+        self.node.declare_parameter('angular', 0.0)
 
         seed_param = int(self.node.get_parameter('seed').value)
         if seed_param != 0:
@@ -47,8 +48,8 @@ class TwoWheelDriver:
         param_v = float(self.node.get_parameter('linear').value)
         param_w = float(self.node.get_parameter('angular').value)
 
-        self.v = param_v if param_v != 0.5 else default_v
-        self.w = param_w if param_w != 0.25 else default_w
+        self.v = param_v if param_v != 0.0 else default_v
+        self.w = param_w if param_w != 0.0 else default_w
 
         self.node.create_subscription(Twist, 'cmd_vel', self._on_cmd, 1)
 
@@ -63,5 +64,9 @@ class TwoWheelDriver:
         # differential-drive kinematics
         wl = (self.v - self.w * TRACK / 2.0) / WHEEL_RADIUS
         wr = (self.v + self.w * TRACK / 2.0) / WHEEL_RADIUS
+        peak = max(abs(wl), abs(wr))
+        if peak > MAX_WHEEL_SPEED:
+            wl *= MAX_WHEEL_SPEED / peak
+            wr *= MAX_WHEEL_SPEED / peak
         self.left.setVelocity(wl)
         self.right.setVelocity(wr)

@@ -199,9 +199,8 @@ class CircleCommander(Node):
                 )
             elif follow_gain > 0.0:
                 # Following: turn towards the nearest neighbour
-                msg_cmd.angular.z = (
-                    follow_gain * v_nom * math.sin(target_bearing) / min_dist
-                )
+                w_follow = follow_gain * v_nom * math.sin(target_bearing) / min_dist
+                msg_cmd.angular.z = max(-2.75 * max_w, min(2.75 * max_w, w_follow))
             else:
                 msg_cmd.angular.z = w_nom
         elif avoid and valid_distances:
