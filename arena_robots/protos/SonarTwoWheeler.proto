@@ -1,0 +1,114 @@
+#VRML_SIM R2025a utf8
+
+PROTO SonarTwoWheeler [
+  field SFVec3f    translation 0 0 0.05
+  field SFRotation rotation    0 0 1 0
+  field SFString   name        "robot"
+  field SFString   controller  "<extern>"
+  field SFColor    color       0.1 0.5 0.9
+]
+{
+  Robot {
+    translation IS translation
+    rotation IS rotation
+    name IS name
+    controller IS controller
+    children [
+      # --- cylindrical body (Roomba-like upright disc) ---
+      Shape {
+        appearance PBRAppearance { baseColor IS color metalness 0 roughness 0.6 }
+        geometry Cylinder { height 0.06 radius 0.10 }
+      }
+      # --- front sonar sensor visual transducer ---
+      Transform {
+        translation 0.10 0 0
+        rotation 0 1 0 1.5708
+        children [
+          Shape {
+            appearance PBRAppearance { baseColor 0.85 0.75 0.1 metalness 0.8 roughness 0.2 }
+            geometry Cylinder { height 0.015 radius 0.012 }
+          }
+        ]
+      }
+      # --- single front sonar with 100° FOV (1.74533 rad) and 4m range ---
+      DistanceSensor {
+        name "sonar_front"
+        translation 0.11 0 0
+        rotation 0 0 1 0
+        type "sonar"
+        aperture 1.74533
+        numberOfRays 35
+        lookupTable [
+          0.05 0.05 0
+          4.0 4.0 0
+        ]
+      }
+      # --- left wheel (+y) ---
+      HingeJoint {
+        jointParameters HingeJointParameters { axis 0 1 0 anchor 0 0.09 0 }
+        device [ RotationalMotor { name "left wheel motor" maxVelocity 20 } ]
+        endPoint Solid {
+          translation 0 0.09 0
+          rotation 1 0 0 1.5708
+          children [
+            Shape {
+              appearance PBRAppearance { baseColor 0.1 0.1 0.1 metalness 0 }
+              geometry Cylinder { height 0.02 radius 0.05 }
+            }
+          ]
+          name "left wheel"
+          boundingObject Cylinder { height 0.02 radius 0.05 }
+          physics Physics { }
+        }
+      }
+      # --- right wheel (-y) ---
+      HingeJoint {
+        jointParameters HingeJointParameters { axis 0 1 0 anchor 0 -0.09 0 }
+        device [ RotationalMotor { name "right wheel motor" maxVelocity 20 } ]
+        endPoint Solid {
+          translation 0 -0.09 0
+          rotation 1 0 0 1.5708
+          children [
+            Shape {
+              appearance PBRAppearance { baseColor 0.1 0.1 0.1 metalness 0 }
+              geometry Cylinder { height 0.02 radius 0.05 }
+            }
+          ]
+          name "right wheel"
+          boundingObject Cylinder { height 0.02 radius 0.05 }
+          physics Physics { }
+        }
+      }
+
+      # --- physical front caster sphere ---
+      Solid {
+        translation 0.07 0 -0.03
+        children [
+          Shape {
+            appearance PBRAppearance { baseColor 0.2 0.2 0.2 roughness 0.1 }
+            geometry Sphere { radius 0.02 }
+          }
+        ]
+        name "front_caster"
+        boundingObject Sphere { radius 0.02 }
+        physics Physics { density -1 mass 0.05 }
+      }
+
+      # --- physical rear caster sphere ---
+      Solid {
+        translation -0.07 0 -0.03
+        children [
+          Shape {
+            appearance PBRAppearance { baseColor 0.2 0.2 0.2 roughness 0.1 }
+            geometry Sphere { radius 0.02 }
+          }
+        ]
+        name "rear_caster"
+        boundingObject Sphere { radius 0.02 }
+        physics Physics { density -1 mass 0.05 }
+      }
+    ]
+    boundingObject Cylinder { height 0.06 radius 0.10 }
+    physics Physics { density -1 mass 1 }
+  }
+}
