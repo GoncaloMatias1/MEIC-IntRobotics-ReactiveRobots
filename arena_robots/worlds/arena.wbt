@@ -24,6 +24,7 @@ Robot {
   name "metrics_supervisor"
   controller "<extern>"
   supervisor TRUE
+  synchronization FALSE
 }
 
 DEF ROBOT_1 TwoWheeler { name "robot_1" translation  3.000  0.000 0.05 rotation 0 0 1 1.5708 color 0.9 0.2 0.2 }

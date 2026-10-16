@@ -17,22 +17,35 @@ import rclpy
 from rclpy.node import Node
 
 # Setup Webots library paths if needed
-if 'WEBOTS_HOME' not in os.environ:
+_lib_controller = 'libController.so' if sys.platform.startswith('linux') else 'Controller.dll'
+
+
+def _is_valid_webots_home(path: str) -> bool:
+    if not path or not os.path.isdir(path):
+        return False
+    return os.path.isfile(os.path.join(path, 'lib', 'controller', _lib_controller))
+
+
+webots_home = os.environ.get('WEBOTS_HOME')
+if not _is_valid_webots_home(webots_home):
     for default_path in [
         '/usr/local/webots',
         '/snap/webots/current/usr/share/webots',
-        '/mnt/c/Program Files/Webots',
         'C:\\Program Files\\Webots',
+        '/mnt/c/Program Files/Webots',
     ]:
-        if os.path.isdir(default_path):
+        if _is_valid_webots_home(default_path):
             os.environ['WEBOTS_HOME'] = default_path
+            webots_home = default_path
             break
 
-webots_home = os.environ.get('WEBOTS_HOME')
 if webots_home:
     python_lib = os.path.join(webots_home, 'lib', 'controller', 'python')
-    if os.path.isdir(python_lib) and python_lib not in sys.path:
-        sys.path.insert(0, python_lib)
+    if os.path.isdir(python_lib):
+        if sys.platform.startswith('linux'):
+            sys.path = [p for p in sys.path if not (p.startswith('/mnt/') and 'Webots' in p)]
+        if python_lib not in sys.path:
+            sys.path.insert(0, python_lib)
 
 
 class MetricsRecorder(Node):
@@ -59,6 +72,9 @@ class MetricsRecorder(Node):
         self.webots_ip = str(self.get_parameter('webots_ip').value)
         self.auto_shutdown = bool(self.get_parameter('auto_shutdown').value)
 
+        self.supervisor = None
+        self.is_finished = False
+
         # Set environment for Webots Supervisor connection
         os.environ['WEBOTS_ROBOT_NAME'] = 'metrics_supervisor'
         if self.webots_ip:
@@ -70,9 +86,15 @@ class MetricsRecorder(Node):
             from controller import Supervisor
             self.supervisor = Supervisor()
             self.timestep = int(self.supervisor.getBasicTimeStep())
+            # Ensure asynchronous execution so supervisor never blocks the physics clock
+            self_node = self.supervisor.getSelf()
+            if self_node:
+                sync_field = self_node.getField('synchronization')
+                if sync_field and sync_field.getSFBool():
+                    sync_field.setSFBool(False)
+            self.supervisor.step(self.timestep)
         except Exception as e:
             self.get_logger().error(f'Could not initialize Webots Supervisor: {e}')
-            self.supervisor = None
             return
 
         self.robot_nodes = self._discover_robots()
@@ -121,6 +143,9 @@ class MetricsRecorder(Node):
 
     def _sample_metrics(self):
         if not self.supervisor or self.is_finished:
+            return
+
+        if self.supervisor.step(self.timestep) == -1:
             return
 
         sim_time = self.supervisor.getTime()
@@ -289,10 +314,16 @@ class MetricsRecorder(Node):
 def main(args=None):
     rclpy.init(args=args)
     recorder = MetricsRecorder()
+    if recorder.supervisor is None:
+        recorder.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+        return
+
     try:
         rclpy.spin(recorder)
     except (KeyboardInterrupt, SystemExit):
-        if not recorder.is_finished:
+        if hasattr(recorder, 'is_finished') and not recorder.is_finished:
             recorder.finish_and_save()
     finally:
         recorder.destroy_node()
