@@ -22,7 +22,9 @@ setup(
     maintainer_email='you@example.com',
     description='Webots arena with 5 differential-drive robots',
     license='Apache-2.0',
-    tests_require=['pytest'],
+    extras_require={
+        'test': ['pytest'],
+    },
     entry_points={
         'console_scripts': [
             'circle_commander = arena_robots.circle_commander:main',
