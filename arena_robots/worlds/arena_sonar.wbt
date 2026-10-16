@@ -21,8 +21,14 @@ CircleArena {
   wallHeight 0.3
 }
 
-SonarTwoWheeler { name "robot_1" translation  3.000  0.000 0.05 rotation 0 0 1 1.5708 color 0.9 0.2 0.2 }
-SonarTwoWheeler { name "robot_2" translation  0.927  2.853 0.05 rotation 0 0 1 2.8274 color 0.2 0.8 0.2 }
-SonarTwoWheeler { name "robot_3" translation -2.427  1.763 0.05 rotation 0 0 1 4.0841 color 0.2 0.4 0.9 }
-SonarTwoWheeler { name "robot_4" translation -2.427 -1.763 0.05 rotation 0 0 1 5.3407 color 0.9 0.8 0.1 }
-SonarTwoWheeler { name "robot_5" translation  0.927 -2.853 0.05 rotation 0 0 1 0.3142 color 0.7 0.2 0.8 }
+Robot {
+  name "metrics_supervisor"
+  controller "<extern>"
+  supervisor TRUE
+}
+
+DEF ROBOT_1 SonarTwoWheeler { name "robot_1" translation  3.000  0.000 0.05 rotation 0 0 1 1.5708 color 0.9 0.2 0.2 }
+DEF ROBOT_2 SonarTwoWheeler { name "robot_2" translation  0.927  2.853 0.05 rotation 0 0 1 2.8274 color 0.2 0.8 0.2 }
+DEF ROBOT_3 SonarTwoWheeler { name "robot_3" translation -2.427  1.763 0.05 rotation 0 0 1 4.0841 color 0.2 0.4 0.9 }
+DEF ROBOT_4 SonarTwoWheeler { name "robot_4" translation -2.427 -1.763 0.05 rotation 0 0 1 5.3407 color 0.9 0.8 0.1 }
+DEF ROBOT_5 SonarTwoWheeler { name "robot_5" translation  0.927 -2.853 0.05 rotation 0 0 1 0.3142 color 0.7 0.2 0.8 }

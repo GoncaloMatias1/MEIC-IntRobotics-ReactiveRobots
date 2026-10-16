@@ -1,6 +1,6 @@
 import math
 
-from arena_robots.circle_commander import compute_sonar_cmd
+from arena_robots.circle_commander import compute_sonar_cmd, get_robot_params
 
 
 def test_sonar_out_of_range():
@@ -45,3 +45,25 @@ def test_sonar_following_zone():
         v_nom=0.75, w_nom=0.4, stop_dist=1.0, detect_range=4.0, max_w=1.0
     )
     assert math.isclose(cmd, 0.4, abs_tol=1e-5)
+
+
+def test_seed_robot_params_reproducibility():
+    # Fixed seed must produce deterministic velocities and idle turning angles
+    params_a = get_robot_params(42)
+    params_b = get_robot_params(42)
+    assert params_a == params_b
+
+    # Different seeds must produce different parameters
+    params_c = get_robot_params(99)
+    assert params_a != params_c
+
+    # Check bounds and individuality
+    velocities = [v for v, _ in params_a.values()]
+    turn_angles = [w for _, w in params_a.values()]
+
+    assert len(velocities) == 5
+    for v in velocities:
+        assert 0.40 <= v <= 0.60
+    for w in turn_angles:
+        assert -0.50 <= w <= 0.50
+        assert abs(w) >= 0.15

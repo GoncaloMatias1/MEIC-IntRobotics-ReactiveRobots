@@ -175,3 +175,8 @@ foreach ($launchFile in $launchFiles) {
 }
 Write-Host "Batch experiments finished." -ForegroundColor Green
 ```
+
+---
+
+## 6. Metrics & Evaluation
+For an explanation of what metrics to collect from these experiments (safety, collective order, sensor comparisons) and how to log them, see [METRICS.md](METRICS.md).

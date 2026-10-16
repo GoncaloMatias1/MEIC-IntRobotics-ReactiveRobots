@@ -24,20 +24,37 @@ class TwoWheelDriver:
         self.node = rclpy.create_node('two_wheel_driver', namespace=name)
 
         self.node.declare_parameter('seed', 0)
+        self.node.declare_parameter('linear', 0.5)
+        self.node.declare_parameter('angular', 0.25)
+
         seed_param = int(self.node.get_parameter('seed').value)
         if seed_param != 0:
             try:
                 robot_num = int(name.split('_')[-1])
             except ValueError:
                 robot_num = hash(name) % 1000
-            random.seed(seed_param * 1000 + robot_num)
+            rng = random.Random(seed_param * 1000 + robot_num)
+            default_v = round(rng.uniform(0.40, 0.60), 3)
+            default_w = round(rng.uniform(-0.50, 0.50), 3)
+            if abs(default_w) < 0.15:
+                default_w = 0.25 if default_w >= 0 else -0.25
+        else:
+            default_v = round(uniform(0.40, 0.60), 3)
+            default_w = round(uniform(-0.50, 0.50), 3)
+            if abs(default_w) < 0.15:
+                default_w = 0.25 if default_w >= 0 else -0.25
 
-        self.v = 0.75  # linear velocity  [m/s]
-        self.w = uniform(-0.5, 0.5)  # angular velocity [rad/s]
+        param_v = float(self.node.get_parameter('linear').value)
+        param_w = float(self.node.get_parameter('angular').value)
+
+        self.v = param_v if param_v != 0.5 else default_v
+        self.w = param_w if param_w != 0.25 else default_w
 
         self.node.create_subscription(Twist, 'cmd_vel', self._on_cmd, 1)
 
     def _on_cmd(self, msg):
+        if msg.linear.x > 0.0:
+            self.v = msg.linear.x
         self.w = msg.angular.z
 
     def step(self):

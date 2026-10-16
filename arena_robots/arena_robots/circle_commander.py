@@ -1,4 +1,5 @@
 import math
+import random
 
 from geometry_msgs.msg import Twist
 import rclpy
@@ -6,6 +7,20 @@ from rclpy.node import Node
 from sensor_msgs.msg import LaserScan, Range
 
 ROBOT_RADIUS = 0.1
+
+
+def get_robot_params(seed_val, n_robots=5):
+    """Generate (linear_velocity, idle_angular_velocity) per robot based on seed."""
+    rng = random.Random(seed_val if seed_val != 0 else None)
+    params = {}
+    for i in range(1, n_robots + 1):
+        name = f'robot_{i}'
+        v = round(rng.uniform(0.40, 0.60), 3)
+        w = round(rng.uniform(-0.50, 0.50), 3)
+        if abs(w) < 0.15:
+            w = 0.25 if w >= 0 else -0.25
+        params[name] = (v, w)
+    return params
 
 
 def find_compact_target(scan, detect_range):
@@ -136,11 +151,13 @@ class CircleCommander(Node):
             max_w,
         )
 
-        if angular_z is None:
-            return
-
         msg_cmd = Twist()
-        msg_cmd.angular.z = float(angular_z)
+        msg_cmd.linear.x = v_nom
+        if angular_z is None:
+            # Idle: no obstacle or neighbour in range -> keep idle turning angle
+            msg_cmd.angular.z = w_nom
+        else:
+            msg_cmd.angular.z = float(angular_z)
         self.pub.publish(msg_cmd)
 
     def on_lidar(self, msg: LaserScan):
@@ -150,6 +167,7 @@ class CircleCommander(Node):
             return
 
         v_nom = float(self.get_parameter('linear').value)
+        w_nom = float(self.get_parameter('angular').value)
         stop_dist = float(self.get_parameter('min_dist').value)
         detect_range = float(self.get_parameter('detect_range').value)
         max_w = float(self.get_parameter('max_angular').value)
@@ -158,6 +176,7 @@ class CircleCommander(Node):
         target = find_compact_target(msg, detect_range)
 
         msg_cmd = Twist()
+        msg_cmd.linear.x = v_nom
         if target is not None:
             min_dist, target_bearing = target
             if min_dist < stop_dist:
@@ -183,8 +202,8 @@ class CircleCommander(Node):
             msg_cmd.angular.z = escape_w
 
         else:
-            # msg_cmd.angular.z = 0.5  # default angular velocity
-            return
+            # Idle: no target or obstacle detected -> keep idle turning angle
+            msg_cmd.angular.z = w_nom
 
         self.pub.publish(msg_cmd)
 

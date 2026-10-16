@@ -46,3 +46,9 @@ ros2 launch arena_robots arena_sonar_launch.py seed:=123 v_nom:=0.6 stop_dist:=0
 ```
 
 For more detailed guides, comparative scenarios, running simulations concurrently, and automated multi-run batch scripts, see [EXPERIMENTS.md](EXPERIMENTS.md).
+
+For a complete beginner-to-advanced walkthrough on launching simulations and recording metrics, see [TUTORIAL.md](TUTORIAL.md).
+
+For in-depth mathematical models, kinematic derivations, sensor specifications, and reactive behaviour rules, see [TECHNICAL_DETAILS.md](TECHNICAL_DETAILS.md).
+
+To see what metrics are computed and how to log and analyze experiment outcomes, see [METRICS.md](METRICS.md).

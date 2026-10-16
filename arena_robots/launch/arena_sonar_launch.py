@@ -1,4 +1,5 @@
 import os
+import random
 import re
 
 from ament_index_python.packages import get_package_share_directory
@@ -20,20 +21,30 @@ from webots_ros2_driver.webots_launcher import WebotsLauncher
 
 N_ROBOTS = 5
 
-# (v [m/s], curvatura [1/m]): curvatura > 0 vira à esquerda, < 0 à direita
-ROBOT_PARAMS = {
-    'robot_1': (0.50, 0.5),
-    'robot_2': (0.45, 0.4),
-    'robot_3': (0.55, -0.5),
-    'robot_4': (0.40, 0.6),
-    'robot_5': (0.50, -0.4),
-}
+
+def get_robot_params(seed_val, n_robots=N_ROBOTS):
+    """Generate (linear_velocity, idle_angular_velocity) per robot based on seed."""
+    rng = random.Random(seed_val if seed_val != 0 else None)
+    params = {}
+    for i in range(1, n_robots + 1):
+        name = f'robot_{i}'
+        v = round(rng.uniform(0.40, 0.60), 3)
+        w = round(rng.uniform(-0.50, 0.50), 3)
+        if abs(w) < 0.15:
+            w = 0.25 if w >= 0 else -0.25
+        params[name] = (v, w)
+    return params
 
 
-def create_webots_controller(robot_name, urdf, ip_sub, seed_val=0):
+def create_webots_controller(robot_name, urdf, ip_sub, linear=0.5, angular=0.25, seed_val=0):
     controller = WebotsController(
         robot_name=robot_name,
-        parameters=[{'robot_description': urdf, 'seed': int(seed_val)}],
+        parameters=[{
+            'robot_description': urdf,
+            'seed': int(seed_val),
+            'linear': float(linear),
+            'angular': float(angular),
+        }],
         respawn=True,
     )
     # Replace --ip-address with user-configurable webots_ip (default 127.0.0.1)
@@ -94,26 +105,52 @@ def launch_setup(context, *args, **kwargs):
     )
 
     ctrl_params = {
-        'linear': ParameterValue(LaunchConfiguration('v_nom'), value_type=float),
         'min_dist': ParameterValue(LaunchConfiguration('stop_dist'), value_type=float),
         'detect_range': ParameterValue(LaunchConfiguration('detect_range'), value_type=float),
         'max_angular': ParameterValue(LaunchConfiguration('max_w'), value_type=float),
     }
 
+    robot_params = get_robot_params(seed_val)
     nodes = []
     for i in range(1, N_ROBOTS + 1):
         name = f'robot_{i}'
-        nodes.append(create_webots_controller(name, urdf, webots_ip, seed_val=seed_val))
-        v, kappa = ROBOT_PARAMS[name]
+        v, w_idle = robot_params[name]
+        nodes.append(create_webots_controller(
+            name, urdf, webots_ip, linear=v, angular=w_idle, seed_val=seed_val
+        ))
         nodes.append(Node(
             package='arena_robots',
             executable='circle_commander',
             namespace=name,
             parameters=[{
                 'linear': v,
-                'angular': v * kappa,
+                'angular': w_idle,
                 'sensor_type': 'sonar',
+                'seed': seed_val,
                 **ctrl_params,
+            }],
+        ))
+
+    record_metrics = context.launch_configurations.get(
+        'record_metrics', 'true'
+    ).lower() in ('true', '1')
+    duration = float(context.launch_configurations.get('duration', '60.0'))
+    warmup = float(context.launch_configurations.get('warmup', '5.0'))
+    results_dir = context.launch_configurations.get('results_dir', 'experiment_results')
+
+    if record_metrics:
+        experiment_name = f'sonar_seed_{seed_val}'
+        nodes.append(Node(
+            package='arena_robots',
+            executable='metrics_recorder',
+            parameters=[{
+                'duration': duration,
+                'warmup': warmup,
+                'results_dir': results_dir,
+                'experiment_name': experiment_name,
+                'n_robots': N_ROBOTS,
+                'webots_ip': webots_ip,
+                'auto_shutdown': True,
             }],
         ))
 
@@ -146,6 +183,26 @@ def generate_launch_description():
         default_value='0',
         description='Random seed for simulation and drivers (default 0: unseeded)',
     )
+    record_metrics_arg = DeclareLaunchArgument(
+        'record_metrics',
+        default_value='true',
+        description='Whether to automatically collect experiment metrics (default: true)',
+    )
+    duration_arg = DeclareLaunchArgument(
+        'duration',
+        default_value='60.0',
+        description='Simulation experiment duration in seconds (0 for indefinite)',
+    )
+    warmup_arg = DeclareLaunchArgument(
+        'warmup',
+        default_value='5.0',
+        description='Warmup time in seconds before recording post-transient metrics',
+    )
+    results_dir_arg = DeclareLaunchArgument(
+        'results_dir',
+        default_value='experiment_results',
+        description='Directory to store metrics CSV and summary JSON',
+    )
     ctrl_arg_decls = [
         DeclareLaunchArgument(k, default_value=v)
         for k, v in CTRL_ARGS.items()
@@ -155,6 +212,10 @@ def generate_launch_description():
         start_webots_arg,
         webots_ip_arg,
         seed_arg,
+        record_metrics_arg,
+        duration_arg,
+        warmup_arg,
+        results_dir_arg,
         *ctrl_arg_decls,
         OpaqueFunction(function=launch_setup),
     ])

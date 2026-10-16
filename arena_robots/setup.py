@@ -27,6 +27,7 @@ setup(
         'console_scripts': [
             'circle_commander = arena_robots.circle_commander:main',
             'sonar_commander = arena_robots.circle_commander:main',
+            'metrics_recorder = arena_robots.metrics_recorder:main',
         ],
     },
 )
