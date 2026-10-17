@@ -11,22 +11,8 @@ PIVOT_DIST = 0.25
 
 
 def get_robot_params(seed_val, n_robots=5):
-    """Generate deterministic circular-motion parameters for each robot.
-
-    Seed 0 intentionally produces a stable circular orbit for every robot, without
-    introducing any randomness at startup. Seeded variants remain reproducible
-    for experiments that need different but deterministic traces.
-    """
-    if seed_val == 0:
-        params = {}
-        for i in range(1, n_robots + 1):
-            v = round(0.52 - 0.01 * (i - 1), 3)
-            kappa = (1.0 + 0.05 * (i - 3)) / 3.0
-            w = round(v * kappa, 4)
-            params[f'robot_{i}'] = (v, w)
-        return params
-
-    rng = random.Random(seed_val)
+    """Generate (linear_velocity, idle_angular_velocity) per robot based on seed."""
+    rng = random.Random(seed_val if seed_val != 0 else None)
     params = {}
     for i in range(1, n_robots + 1):
         name = f'robot_{i}'
@@ -125,22 +111,6 @@ def compute_sonar_cmd(
         return w_nom
 
 
-def compute_curve_following(target_bearing: float, min_dist: float, v_nom: float, max_w: float):
-    """Return a curved, circular following command around a detected neighbour."""
-    if not math.isfinite(target_bearing):
-        return (max(0.15, v_nom * 0.5), 0.0)
-
-    orbit_radius = max(0.75, min_dist)
-    turn_sign = 1.0 if target_bearing >= 0.0 else -1.0
-    if abs(target_bearing) < 0.1:
-        turn_sign = 1.0
-
-    angular = turn_sign * (v_nom / orbit_radius)
-    angular = max(-2.75 * max_w, min(2.75 * max_w, angular))
-    linear = max(0.15, v_nom * (0.35 + 0.65 * min(1.0, max(0.2, min_dist / 3.0))))
-    return (linear, angular)
-
-
 class CircleCommander(Node):
     def __init__(self):
         super().__init__('circle_commander')
@@ -195,15 +165,9 @@ class CircleCommander(Node):
                 # Evasion mode: low linear speed to allow tight in-place turning
                 msg_cmd.linear.x = max(0.08, v_nom * 0.25)
             else:
-                # Following zone: adapt speed smoothly with distance while keeping a curved orbit.
+                # Following zone: adapt speed smoothly with distance
                 ratio = (msg.range - stop_dist) / max(0.01, detect_range - stop_dist)
                 msg_cmd.linear.x = max(0.15, v_nom * (0.35 + 0.65 * ratio))
-                orbit_radius = max(0.75, msg.range)
-                msg_cmd.angular.z = math.copysign(
-                    min(max_w, max(0.2, v_nom / orbit_radius)),
-                    1.0 if w_nom >= 0 else -1.0,
-                )
-                return self.pub.publish(msg_cmd)
             msg_cmd.angular.z = float(angular_z)
 
         self.pub.publish(msg_cmd)
@@ -240,12 +204,9 @@ class CircleCommander(Node):
                     -max_w * 2.75 if target_bearing > 0 else max_w * 2.75
                 )
             elif follow_gain > 0.0:
-                # Following: keep a curved circular trajectory around the detected neighbour
-                curve_linear, curve_angular = compute_curve_following(
-                    target_bearing, min_dist, v_nom, max_w
-                )
-                msg_cmd.linear.x = curve_linear
-                msg_cmd.angular.z = curve_angular
+                # Following: turn towards the nearest neighbour
+                w_follow = follow_gain * v_nom * math.sin(target_bearing) / min_dist
+                msg_cmd.angular.z = max(-2.75 * max_w, min(2.75 * max_w, w_follow))
             else:
                 msg_cmd.angular.z = w_nom
         elif avoid and valid_distances:
