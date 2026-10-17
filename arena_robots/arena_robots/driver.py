@@ -29,21 +29,20 @@ class TwoWheelDriver:
         self.node.declare_parameter('angular', 0.0)
 
         seed_param = int(self.node.get_parameter('seed').value)
+        try:
+            robot_num = int(name.split('_')[-1])
+        except ValueError:
+            robot_num = hash(name) % 1000
+
         if seed_param != 0:
-            try:
-                robot_num = int(name.split('_')[-1])
-            except ValueError:
-                robot_num = hash(name) % 1000
             rng = random.Random(seed_param * 1000 + robot_num)
             default_v = round(rng.uniform(0.40, 0.60), 3)
             default_w = round(rng.uniform(-0.50, 0.50), 3)
             if abs(default_w) < 0.15:
                 default_w = 0.25 if default_w >= 0 else -0.25
         else:
-            default_v = round(uniform(0.40, 0.60), 3)
-            default_w = round(uniform(-0.50, 0.50), 3)
-            if abs(default_w) < 0.15:
-                default_w = 0.25 if default_w >= 0 else -0.25
+            default_v = round(0.52 - 0.01 * (robot_num - 1), 3)
+            default_w = round(default_v * ((1.0 + 0.05 * (robot_num - 3)) / 3.0), 4)
 
         param_v = float(self.node.get_parameter('linear').value)
         param_w = float(self.node.get_parameter('angular').value)

@@ -1,0 +1,19 @@
+{
+  "experiment_name": "lidar_seed_0",
+  "timestamp": "20261017_022747",
+  "total_samples": 568,
+  "evaluation_duration_sec": 54.93,
+  "warmup_duration_sec": 5.0,
+  "total_robot_collisions": 2,
+  "total_wall_collisions": 0,
+  "min_distance_overall": 0.1981,
+  "time_in_danger_percent": 14.26,
+  "mean_polarization": 0.2965,
+  "std_polarization": 0.1755,
+  "mean_milling_order": 0.4404,
+  "std_milling_order": 0.2495,
+  "mean_nearest_neighbour_distance": 2.9004,
+  "std_nearest_neighbour_distance": 1.3758,
+  "mean_control_effort": 0.8804,
+  "mean_speed": 0.4785
+}

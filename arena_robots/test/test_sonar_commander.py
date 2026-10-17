@@ -57,6 +57,16 @@ def test_seed_robot_params_reproducibility():
     params_c = get_robot_params(99)
     assert params_a != params_c
 
+    # Zero-seed should still be deterministic and circular from startup
+    params_zero = get_robot_params(0)
+    assert params_zero == {
+        'robot_1': (0.52, 0.156),
+        'robot_2': (0.51, 0.1615),
+        'robot_3': (0.50, 0.1667),
+        'robot_4': (0.49, 0.1715),
+        'robot_5': (0.48, 0.176),
+    }
+
     # Check bounds and individuality
     velocities = [v for v, _ in params_a.values()]
     turn_angles = [w for _, w in params_a.values()]
