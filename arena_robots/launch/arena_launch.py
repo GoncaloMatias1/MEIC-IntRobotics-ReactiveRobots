@@ -19,19 +19,31 @@ from webots_ros2_driver.webots_controller import WebotsController
 from webots_ros2_driver.webots_launcher import WebotsLauncher
 
 N_ROBOTS = 5
+RING_RADIUS = 3.0
 
 
 def get_robot_params(seed_val, n_robots=N_ROBOTS):
-    """Generate (linear_velocity, idle_angular_velocity) per robot based on seed."""
-    rng = random.Random(seed_val if seed_val != 0 else None)
+    """Generate (linear_velocity, idle_angular_velocity) per robot.
+
+    seed 0 (default): deterministic. Every robot circles the arena centre
+    counter-clockwise, with its own speed and a slightly different curvature.
+    seed != 0: randomised, reproducible for a given seed.
+    """
     params = {}
+    if seed_val == 0:
+        for i in range(1, n_robots + 1):
+            v = round(0.52 - 0.01 * (i - 1), 3)
+            kappa = (1.0 + 0.05 * (i - 3)) / RING_RADIUS
+            params[f'robot_{i}'] = (v, round(v * kappa, 4))
+        return params
+
+    rng = random.Random(seed_val)
     for i in range(1, n_robots + 1):
-        name = f'robot_{i}'
         v = round(rng.uniform(0.40, 0.60), 3)
         w = round(rng.uniform(-0.50, 0.50), 3)
         if abs(w) < 0.15:
             w = 0.25 if w >= 0 else -0.25
-        params[name] = (v, w)
+        params[f'robot_{i}'] = (v, w)
     return params
 
 
