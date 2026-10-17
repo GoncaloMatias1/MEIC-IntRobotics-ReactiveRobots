@@ -39,6 +39,7 @@ Both launch files support easy-to-use launch arguments:
 - `stop_dist`: Minimum safe distance / escape threshold in meters (default: `1.0`).
 - `detect_range`: Maximum detection range in meters (default: `4.0`).
 - `max_w`: Maximum angular speed in rad/s (default: `1.0`).
+- `n_robots`: Number of robots (default: `5`).
 
 Example with custom parameters:
 ```bash

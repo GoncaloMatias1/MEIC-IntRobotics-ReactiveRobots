@@ -1,5 +1,7 @@
 import os
 import random
+from shutil import copyfileobj
+import math
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -18,11 +20,10 @@ from launch_ros.parameter_descriptions import ParameterValue
 from webots_ros2_driver.webots_controller import WebotsController
 from webots_ros2_driver.webots_launcher import WebotsLauncher
 
-N_ROBOTS = 5
 RING_RADIUS = 3.0
 
 
-def get_robot_params(seed_val, n_robots=N_ROBOTS):
+def get_robot_params(seed_val, n_robots=5):
     """Generate (linear_velocity, idle_angular_velocity) per robot.
 
     seed 0 (default): deterministic. Every robot circles the arena centre
@@ -32,8 +33,8 @@ def get_robot_params(seed_val, n_robots=N_ROBOTS):
     params = {}
     if seed_val == 0:
         for i in range(1, n_robots + 1):
-            v = round(0.52 - 0.01 * (i - 1), 3)
-            kappa = (1.0 + 0.05 * (i - 3)) / RING_RADIUS
+            v = 0.5
+            kappa = v / RING_RADIUS
             params[f'robot_{i}'] = (v, round(v * kappa, 4))
         return params
 
@@ -76,7 +77,7 @@ CTRL_ARGS = {
     'stop_dist': '1.0',
     'detect_range': '4.0',
     'max_w': '1.0',
-    'follow_gain': '6.0',
+    'follow_gain': '1.75',
     'avoid': '1.0',
 }
 
@@ -94,6 +95,20 @@ def launch_setup(context, *args, **kwargs):
         else 0
     )
 
+    n_robots = int(context.launch_configurations.get('n_robots', '5'))
+    with open(os.path.join(pkg, 'worlds', 'arena_empty.wbt'), 'r') as arena_emtpy, open(os.path.join(pkg, 'worlds', 'arena.wbt'), 'w') as arena:
+        arena.truncate(0)
+        copyfileobj(arena_emtpy, arena)
+        arena.write('\n')
+        delta = 2 * math.pi / n_robots
+        colors = ['0.9 0.2 0.2', '0.2 0.8 0.2', '0.2 0.4 0.9', '0.9 0.8 0.1', '0.7 0.2 0.8']
+        first_rotation = (math.pi + delta) / 2
+        for i in range(0, n_robots):
+            angle = i * delta
+            rotation = first_rotation + angle
+            arena.write(f'\nDEF ROBOT_{i + 1} TwoWheeler {{ name "robot_{i + 1}" translation {RING_RADIUS * math.cos(angle)} {RING_RADIUS * math.sin(angle)} 0.05 rotation 0 0 1 {rotation} color {colors[i % 5]} }}')
+
+    
     webots = WebotsLauncher(
         world=os.path.join(pkg, 'worlds', 'arena.wbt'),
         condition=IfCondition(start_webots),
@@ -107,9 +122,9 @@ def launch_setup(context, *args, **kwargs):
         'avoid': ParameterValue(LaunchConfiguration('avoid'), value_type=float),
     }
 
-    robot_params = get_robot_params(seed_val)
+    robot_params = get_robot_params(seed_val, n_robots)
     nodes = []
-    for i in range(1, N_ROBOTS + 1):
+    for i in range(1, n_robots + 1):
         name = f'robot_{i}'
         v, w_idle = robot_params[name]
         nodes.append(create_webots_controller(
@@ -147,7 +162,7 @@ def launch_setup(context, *args, **kwargs):
                 'warmup': warmup,
                 'results_dir': results_dir,
                 'experiment_name': experiment_name,
-                'n_robots': N_ROBOTS,
+                'n_robots': n_robots,
                 'webots_ip': webots_ip,
                 'auto_shutdown': auto_shutdown,
             }],
@@ -207,6 +222,11 @@ def generate_launch_description():
         default_value='false',
         description='Whether to automatically shutdown simulation after metrics recording (default: false)',
     )
+    n_robots_arg = DeclareLaunchArgument(
+        'n_robots',
+        default_value='5',
+        description='Number of robots (default: 5)',
+    )
     ctrl_arg_decls = [
         DeclareLaunchArgument(k, default_value=v)
         for k, v in CTRL_ARGS.items()
@@ -221,6 +241,7 @@ def generate_launch_description():
         warmup_arg,
         results_dir_arg,
         auto_shutdown_arg,
+        n_robots_arg,
         *ctrl_arg_decls,
         OpaqueFunction(function=launch_setup),
     ])
