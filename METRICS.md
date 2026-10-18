@@ -88,34 +88,42 @@ The system includes an automated, non-intrusive **Webots Supervisor node** (`met
 ### How It Works:
 1. **Zero Robot Intrusion:** An invisible supervisor entity (`metrics_supervisor`) is present in the world. It queries Webots internal physics for ground truth $(x, y, z)$ and $(v_x, v_y, \omega_z)$ for each robot at $10\text{ Hz}$.
 2. **Warmup Period:** An initial warmup phase (default: $5.0\text{ s}$) allows robots to settle and accelerate to their nominal speeds. The transient spawn effects are recorded in the time-series but excluded from the final statistical summary so they do not contaminate the evaluation.
-3. **Timed Duration & Automatic Shutdown:** The experiment runs for a specified duration (default: $60.0\text{ s}$). Once the time expires, it automatically computes aggregate summary statistics, writes out a time-series CSV and JSON report, and cleanly terminates Webots and the ROS 2 launch process.
+3. **Timed Duration & Optional Automatic Shutdown:** The experiment runs for a specified duration (default: $60.0\text{ s}$). Once the time expires, it automatically computes aggregate summary statistics and writes out a time-series CSV and JSON report. If `auto_shutdown:=true`, it cleanly terminates Webots and the launch process.
 
 ### Launch Parameters:
 - `record_metrics`: Enable/disable metrics logging (default: `true`).
 - `duration`: Experiment duration in seconds (default: `60.0`). Set to `0` for indefinite.
 - `warmup`: Warmup / transient stabilization time in seconds (default: `5.0`).
 - `results_dir`: Target directory for output files (default: `experiment_results`).
+- `sensor_noise`: Standard deviation of Gaussian sensor noise added in Webots (default: `0.0`, none).
+- `auto_shutdown`: Automatically shut down simulation when duration finishes (default: `false`).
 
 ### Example Command:
 ```bash
-ros2 launch arena_robots sonar_launch.py seed:=42 duration:=60.0 warmup:=5.0
+ros2 launch arena_robots sonar_launch.py seed:=42 duration:=60.0 warmup:=5.0 sensor_noise:=0.02 auto_shutdown:=true
 ```
 
 ### Output Files Produced:
-Upon experiment completion, two files are automatically generated in `experiment_results/`:
-1. **`summary_<experiment>_<timestamp>.json`:** High-level summary containing total collisions, minimum inter-robot distance, mean milling order, mean polarization, danger zone time percentage, and control effort.
+Upon experiment completion, files are automatically generated in `experiment_results/`:
+1. **`summary_<experiment>_<timestamp>.json`:** High-level summary containing total collisions, minimum inter-robot distance, mean milling order, mean polarization, danger zone time percentage, control effort, and experiment configuration parameters (`n_robots`, `seed`, `sensor_noise`, `follow_intensity`, `linear_param`, `angular_param`).
 2. **`timeseries_<experiment>_<timestamp>.csv`:** High-resolution time-series ($10\text{ Hz}$) recording instantaneous pairwise distances, fleet alignment, rotational momentum, and per-robot coordinates.
+
+When running the automated parameter sweep via `run_experiments.py`, all runs are saved into `experiment_results/sweep/` and consolidated into:
+- **`sweep_summary.md`**: Markdown comparison table across all 18 parameter variations.
+- **`sweep_summary.csv`**: Full tabular CSV dataset.
+- **`sweep_summary.json`**: Consolidated JSON dataset.
 
 ---
 
 ## 6. Suggested Summary Comparison Table
 
-When running seed sweeps across experiments, summarize the results using a comparison table:
+When evaluating sweeps across parameter configurations or sensor types, summarize the results using a comparison table:
 
-| Metric | Lidar (5 Seeds Mean ± Std) | Sonar (5 Seeds Mean ± Std) | Interpretation |
+| Metric | Lidar (Reference Baseline) | Sonar (Single Sensor) | Interpretation |
 | :--- | :--- | :--- | :--- |
-| **Collision Count ($N_{\text{coll}}$)** | e.g. $0.2 \pm 0.4$ | e.g. $1.4 \pm 0.8$ | Safety comparison |
+| **Collision Count ($N_{\text{coll}}$)** | e.g. $0.0 \pm 0.0$ | e.g. $1.4 \pm 0.8$ | Safety comparison |
 | **Minimum Distance ($d_{\min}$)** | e.g. $0.62\text{ m}$ | e.g. $0.38\text{ m}$ | Proximity margin |
-| **Milling Order ($M$)** | e.g. $0.78 \pm 0.09$ | e.g. $0.52 \pm 0.15$ | Collective coordination |
+| **Polarization ($\Phi$)** | e.g. $0.85 \pm 0.04$ | e.g. $0.68 \pm 0.12$ | Heading alignment |
+| **Milling Order ($M$)** | e.g. $0.78 \pm 0.09$ | e.g. $0.52 \pm 0.15$ | Collective rotational coordination |
 | **Control Effort ($E_{\omega}$)** | e.g. $0.41\text{ rad}^2/\text{s}^2$ | e.g. $0.93\text{ rad}^2/\text{s}^2$ | Steering smoothness |
 | **Time in Danger Zone ($T_{\text{danger}}$)**| e.g. $1.2\%$ | e.g. $4.8\%$ | Exposure to collision risk |

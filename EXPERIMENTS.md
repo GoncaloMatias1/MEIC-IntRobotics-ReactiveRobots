@@ -8,8 +8,8 @@ This guide details how to launch and configure multiple simulation experiments i
 
 | Robot Type | Sensor Type | Key Characteristics | Launch File |
 | :--- | :--- | :--- | :--- |
-| **TwoWheeler** | **1D Lidar** | 51 distance beams across 100° FOV, bearing estimation, wall vs robot discrimination | `arena_launch.py` |
-| **SonarTwoWheeler** | **Single Sonar** | 1 distance reading over 100° conical beam (35 rays), range up to 4m, turn-bias avoidance | `sonar_launch.py` (or `arena_sonar_launch.py`) |
+| **TwoWheeler** | **1D Lidar** | 100° FOV horizontal laser scan, bearing estimation, compact target vs arena wall discrimination | `arena_launch.py` |
+| **SonarTwoWheeler** | **Single Sonar** | 1 distance reading over 0.6 rad (~34°) cone (120 rays tilted +17° upward), range up to 4m, turn-bias avoidance | `sonar_launch.py` (or `arena_sonar_launch.py`) |
 
 Both experiments operate within the same 10-meter radius circular arena with 5 differential-drive robots.
 
@@ -22,161 +22,150 @@ You can override any parameter directly on the command line using the `parameter
 | Parameter | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `seed` | int | `0` | Pseudo-random seed for Webots simulation (`WorldInfo.randomSeed`) and initial robot velocities. `0` = non-deterministic (time-based). |
-| `v_nom` | float | `0.75` | Nominal forward speed in $m/s$. |
+| `sensor_noise` | float | `0.0` | Standard deviation of Gaussian sensor noise added by Webots (meters for Lidar, relative fraction for Sonar). Default `0.0` (none / noise-free). |
+| `linear` | float | `''` | Identical nominal linear speed in $m/s$ for all robots (e.g. `0.5`). |
+| `angular` | float | `''` | Identical nominal angular speed in $rad/s$ for all robots (e.g. `1.0`). |
+| `linear_range` | string | `''` | Range `"[min, max]"` to sample linear speed per robot based on seed (e.g. `"[0.4, 0.6]"`). |
+| `angular_range` | string | `''` | Range `"[min, max]"` to sample angular speed per robot based on seed (e.g. `"[0.8, 1.2]"`). |
+| `follow_intensity` | float/string | `1.0` | Follow intensity factor between 0.0 and 1.0 (or percentage e.g. `0.75` or `75%`). Scales nominal `follow_gain`. |
+| `experiment_name` | string | `''` | Custom label prefix for recorded CSV time-series and summary JSON files. |
+| `v_nom` | float | `0.75` | Nominal forward speed in $m/s$ (fallback if linear not specified). |
 | `stop_dist` | float | `1.0` | Safe distance threshold ($m$). When an obstacle is closer, the robot executes an evasion maneuver. |
 | `detect_range` | float | `4.0` | Maximum detection range ($m$) for following neighbours. |
 | `max_w` | float | `1.0` | Maximum steering angular velocity ($rad/s$). |
+| `follow_gain` | float | `1.75` | Base gain for steering toward neighbours (in `arena_launch.py`). |
 | `start_webots` | bool | `true` | Automatically starts the Webots GUI (`false` if Webots is already running). |
 | `webots_ip` | string | `127.0.0.1` | IP address of the machine hosting the Webots instance (useful when bridging from WSL). |
+| `n_robots` | int | `5` | Number of robots in the arena. Dynamically spawns robots evenly spaced along the 3m ring. |
+| `duration` | float | `60.0` | Simulation experiment duration in seconds (`0` for indefinite). |
+| `warmup` | float | `5.0` | Warmup stabilization time in seconds before recording post-transient metrics. |
+| `record_metrics` | bool | `true` | When `true`, automatically launches the `metrics_recorder` supervisor node. |
+| `results_dir` | string | `experiment_results` | Directory where CSV and summary JSON metrics are stored. |
+| `auto_shutdown` | bool | `false` | When `true`, automatically shuts down the simulation once duration completes. |
 
 ---
 
-## 3. Experiment Scenarios & Examples
+## 3. Launching Individual Simulations
 
-### Scenario A: Comparing Sensor Types (Lidar vs Sonar)
-Evaluate how spatial resolution affects following behavior and collision rates.
+Individual simulations can always be launched directly with complete control over parameters:
 
-* **Run Lidar Robots:**
-  ```bash
-  ros2 launch arena_robots arena_launch.py seed:=42
-  ```
-* **Run Sonar Robots:**
-  ```bash
-  ros2 launch arena_robots sonar_launch.py seed:=42
-  ```
-
----
-
-### Scenario B: Reproducibility & Seed Variations
-Running identical seeds guarantees identical initial conditions and repeatable experiments:
-
-* **Trial 1 (Deterministic Seed 42):**
-  ```bash
-  ros2 launch arena_robots sonar_launch.py seed:=42
-  ```
-* **Trial 2 (Deterministic Seed 100):**
-  ```bash
-  ros2 launch arena_robots sonar_launch.py seed:=100
-  ```
-* **Trial 3 (Random / Unseeded):**
-  ```bash
-  ros2 launch arena_robots sonar_launch.py seed:=0
-  ```
-
----
-
-### Scenario C: Behavioral Tuning (Cautious vs Aggressive)
-
-* **Cautious Fleet** (low speed, large stopping distance, high steering response):
-  ```bash
-  ros2 launch arena_robots sonar_launch.py v_nom:=0.40 stop_dist:=1.5 max_w:=1.5
-  ```
-
-* **Aggressive Fleet** (high speed, tight stopping distance, gentle steering):
-  ```bash
-  ros2 launch arena_robots sonar_launch.py v_nom:=0.90 stop_dist:=0.6 max_w:=0.8
-  ```
-
-* **Short-Range Sensor Experiment** (detect neighbours only up to 2.0 meters):
-  ```bash
-  ros2 launch arena_robots sonar_launch.py detect_range:=2.0 stop_dist:=0.7
-  ```
-
----
-
-## 4. Running Two Simulations Concurrently
-
-When running two or more simulations simultaneously on the same network or host, you must isolate their ROS 2 traffic and Webots network ports:
-
-1. **Isolate ROS 2 Topics (`ROS_DOMAIN_ID`):**
-   Assign a different `ROS_DOMAIN_ID` to each terminal so `/robot_1/cmd_vel`, etc., do not cross-talk.
-2. **Isolate Webots Communication Ports:**
-   Webots uses TCP port `1234` by default. Start a second Webots instance on port `1235` using `--port=1235`.
-
-### Step-by-Step Concurrent Launch:
-
-#### Instance 1: Lidar Experiment (Domain 1, Port 1234)
-In **Terminal 1**:
+### Baseline Simulation
+5 robots, no sensor noise, identical velocities ($v = 0.5\text{ m/s}$, $\omega = 1.0\text{ rad/s}$), maximum follow intensity ($100\%$), seed 42, 2-minute duration:
 ```bash
-export ROS_DOMAIN_ID=1
-ros2 launch arena_robots arena_launch.py seed:=10
+ros2 launch arena_robots arena_launch.py \
+  seed:=42 \
+  n_robots:=5 \
+  sensor_noise:=0.0 \
+  linear:=0.5 \
+  angular:=1.0 \
+  follow_intensity:=1.0 \
+  duration:=120.0 \
+  auto_shutdown:=true \
+  experiment_name:=baseline
 ```
 
-#### Instance 2: Sonar Experiment (Domain 2, Port 1235)
-In **Terminal 2**:
-```bash
-# 1. Start Webots on port 1235 with the sonar arena
-webots --port=1235 src/arena_robots/worlds/arena_sonar.wbt &
+### Varying Velocity Ranges
+Velocities are sampled randomly from the specified range using seed 42:
+* **Linear Velocity Range $[0.4, 0.6]\text{ m/s}$:**
+  ```bash
+  ros2 launch arena_robots arena_launch.py seed:=42 linear_range:="[0.4, 0.6]" angular:=1.0
+  ```
+* **Wide Linear Velocity Range $[0.2, 0.8]\text{ m/s}$:**
+  ```bash
+  ros2 launch arena_robots arena_launch.py seed:=42 linear_range:="[0.2, 0.8]" angular:=1.0
+  ```
+* **Angular Velocity Range $[0.8, 1.2]\text{ rad/s}$:**
+  ```bash
+  ros2 launch arena_robots arena_launch.py seed:=42 linear:=0.5 angular_range:="[0.8, 1.2]"
+  ```
 
-# 2. Launch controllers connected to port 1235 under domain 2
-export ROS_DOMAIN_ID=2
-export WEBOTS_PORT=1235
-ros2 launch arena_robots sonar_launch.py start_webots:=false seed:=20
-```
+### Varying Follow Intensity
+* **50% Follow Intensity:**
+  ```bash
+  ros2 launch arena_robots arena_launch.py seed:=42 linear:=0.5 angular:=1.0 follow_intensity:=0.50
+  ```
+* **0% Follow Intensity (Following completely disabled):**
+  ```bash
+  ros2 launch arena_robots arena_launch.py seed:=42 linear:=0.5 angular:=1.0 follow_intensity:=0.0
+  ```
+
+### Varying Robot Density
+* **10, 15, or 20 Robots:**
+  ```bash
+  ros2 launch arena_robots arena_launch.py seed:=42 n_robots:=10 linear:=0.5 angular:=1.0
+  ```
+
+### Varying Sensor Noise
+* **5%, 10%, 25%, 50% Sensor Noise:**
+  ```bash
+  ros2 launch arena_robots arena_launch.py seed:=42 sensor_noise:=0.10 linear:=0.5 angular:=1.0
+  ```
 
 ---
 
-## 5. Automated Multi-Trial Batch Scripts
+## 4. Automated Parameter Sweep (`run_experiments.py`)
 
-For systematic evaluation across multiple seeds or parameter configurations, use automated runner scripts:
+A separate dedicated script, `run_experiments.py` (and bash wrapper `run_experiments.sh`), automates the full parameter sweep defined in the evaluation plan:
 
-### Bash Script (WSL / Linux)
-Save as `run_experiments.sh`:
-```bash
-#!/usr/bin/env bash
-set -e
+### Experimental Plan (18 Runs Total, 2 Minutes Each)
+1. **Baseline (1 run):** 5 robots, noise = 0, $v = 0.5\text{ m/s}$, $\omega = 1.0\text{ rad/s}$, follow = 100%, seed = 42.
+2. **Number of Robots (3 runs):** 10, 15, and 20 robots.
+3. **Sensor Noise (4 runs):** 5% (0.05), 10% (0.10), 25% (0.25), and 50% (0.50).
+4. **Follow Intensity (4 runs):** 75%, 50%, 25%, and 0%.
+5. **Linear Velocity Range (4 runs):** $[0.4, 0.6]$, $[0.2, 0.8]$, $[0.8, 1.2]$, and $[0.6, 1.4]\text{ m/s}$ (sampled per robot with seed 42).
+6. **Angular Velocity Range (2 runs):** $[0.8, 1.2]$ and $[0.5, 1.5]\text{ rad/s}$ (sampled per robot with seed 42).
 
-SEEDS=(10 42 100 256)
-ROBOT_TYPES=("arena_launch.py" "sonar_launch.py")
-DURATION=60  # seconds per experiment
+### Running the Sweep
+* **Execute all 18 experiments (2 minutes each):**
+  ```bash
+  # Inside WSL Ubuntu:
+  python3 run_experiments.py
+  # Or via wrapper:
+  ./run_experiments.sh
+  # Or from Windows PowerShell / CMD:
+  python run_experiments.py
+  ```
 
-for LAUNCH_FILE in "${ROBOT_TYPES[@]}"; do
-  for SEED in "${SEEDS[@]}"; do
-    echo "================================================="
-    echo "Running $LAUNCH_FILE with seed $SEED for ${DURATION}s..."
-    echo "================================================="
+* **Fast Smoke Test (e.g. 10 seconds per experiment):**
+  ```bash
+  python3 run_experiments.py --duration 10.0
+  ```
 
-    # Launch in background
-    ros2 launch arena_robots "$LAUNCH_FILE" seed:="$SEED" &
-    PID=$!
+* **Run Only a Specific Group:**
+  ```bash
+  python3 run_experiments.py --group noise
+  python3 run_experiments.py --group robots
+  python3 run_experiments.py --group linear_range
+  ```
 
-    # Run for specified duration
-    sleep "$DURATION"
+* **Run Only a Specific Experiment:**
+  ```bash
+  python3 run_experiments.py --only baseline
+  python3 run_experiments.py --only robots_10
+  ```
 
-    # Stop current run
-    kill -SIGINT "$PID" 2>/dev/null || true
-    sleep 3
-  done
-done
+* **Dry-Run (Inspect generated commands without running Webots):**
+  ```bash
+  python3 run_experiments.py --dry-run
+  ```
 
-echo "All experiment trials completed."
-```
+* **List All Configured Experiments:**
+  ```bash
+  python3 run_experiments.py --list
+  ```
 
-### PowerShell Script (Windows)
-Save as `run_experiments.ps1`:
-```powershell
-$seeds = @(10, 42, 100, 256)
-$launchFiles = @("arena_launch.py", "sonar_launch.py")
-$duration = 60
+* **Compile Summary Reports from Existing Results (without re-running):**
+  ```bash
+  python3 run_experiments.py --summary-only
+  ```
 
-foreach ($launchFile in $launchFiles) {
-    foreach ($seed in $seeds) {
-        Write-Host "Starting $launchFile with seed $seed for $duration seconds..." -ForegroundColor Cyan
-        $job = Start-Job -ScriptBlock {
-            param($lf, $s)
-            ros2 launch arena_robots $lf "seed:=$s"
-        } -ArgumentList $launchFile, $seed
-
-        Start-Sleep -Seconds $duration
-        Stop-Job $job
-        Remove-Job $job
-        Start-Sleep -Seconds 3
-    }
-}
-Write-Host "Batch experiments finished." -ForegroundColor Green
-```
+### Consolidated Output Reports
+At the end of the sweep, `run_experiments.py` aggregates all individual summary JSON files in `experiment_results/sweep/` into:
+- `sweep_summary.json`: Complete raw JSON dataset.
+- `sweep_summary.csv`: Tabular spreadsheet format.
+- `sweep_summary.md`: Markdown comparison table detailing collisions, minimum distance, polarization, milling order, NND, and control effort.
 
 ---
 
-## 6. Metrics & Evaluation
-For an explanation of what metrics to collect from these experiments (safety, collective order, sensor comparisons) and how to log them, see [METRICS.md](METRICS.md).
+## 5. Metrics & Evaluation
+For an in-depth explanation of all collected metrics (safety, collective order, sensor comparisons), mathematical definitions, and formulas, see [METRICS.md](METRICS.md).

@@ -1,4 +1,5 @@
 #VRML_SIM R2025a utf8
+# template language: javascript
 
 PROTO SonarTwoWheeler [
   field SFVec3f    translation 0 0 0.05
@@ -6,8 +7,14 @@ PROTO SonarTwoWheeler [
   field SFString   name        "robot"
   field SFString   controller  "<extern>"
   field SFColor    color       0.1 0.5 0.9
+  field SFFloat    noise       0
+  field MFVec3f    lookupTable [ ]
 ]
 {
+  %<
+    const noiseVal = fields.noise.value;
+    const customTable = fields.lookupTable.value;
+  >%
   Robot {
     translation IS translation
     rotation IS rotation
@@ -41,8 +48,14 @@ PROTO SonarTwoWheeler [
         aperture 0.6
         numberOfRays 120
         lookupTable [
-          0.05 0.05 0
-          4.0 4.0 0
+          %< if (customTable && customTable.length > 0) { >%
+            %< for (let i = 0; i < customTable.length; i++) { >%
+              %<= customTable[i].x =>% %<= customTable[i].y =>% %<= customTable[i].z =>%
+            %< } >%
+          %< } else { >%
+            0.05 0.05 %<= noiseVal =>%
+            4.0 4.0 %<= noiseVal =>%
+          %< } >%
         ]
       }
       # --- left wheel (+y) ---

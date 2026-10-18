@@ -1,3 +1,4 @@
+import math
 import os
 import random
 import re
@@ -19,20 +20,83 @@ from launch_ros.parameter_descriptions import ParameterValue
 from webots_ros2_driver.webots_controller import WebotsController
 from webots_ros2_driver.webots_launcher import WebotsLauncher
 
-N_ROBOTS = 5
+RING_RADIUS = 3.0
 
 
-def get_robot_params(seed_val, n_robots=N_ROBOTS):
-    """Generate (linear_velocity, idle_angular_velocity) per robot based on seed."""
-    rng = random.Random(seed_val if seed_val != 0 else None)
+def parse_range(val):
+    """
+    Parse a range specification into a tuple (min_val, max_val).
+
+    Supports:
+      - None or empty string -> None
+      - float or int -> (float(val), float(val))
+      - "[0.4, 0.6]", "0.4, 0.6", "0.4,0.6", "0.4:0.6" -> (0.4, 0.6)
+      - "0.5" -> (0.5, 0.5)
+    """
+    if val is None:
+        return None
+    if isinstance(val, (int, float)):
+        return (float(val), float(val))
+    val_str = str(val).strip()
+    if not val_str:
+        return None
+    cleaned = val_str.strip('[]() ')
+    parts = [p.strip() for p in cleaned.replace(':', ',').split(',') if p.strip()]
+    if len(parts) == 1:
+        v = float(parts[0])
+        return (v, v)
+    elif len(parts) == 2:
+        return (float(parts[0]), float(parts[1]))
+    else:
+        raise ValueError(f"Cannot parse range from '{val}'")
+
+
+def get_robot_params(
+    seed_val=0,
+    n_robots=5,
+    linear=None,
+    angular=None,
+    linear_range=None,
+    angular_range=None,
+):
+    """Generate (linear_velocity, idle_angular_velocity) per robot based on seed and ranges."""
+    v_rng = parse_range(linear_range) if linear_range else parse_range(linear)
+    w_rng = parse_range(angular_range) if angular_range else parse_range(angular)
+
+    rng_v = random.Random(seed_val if seed_val != 0 else None)
+    rng_w = random.Random((seed_val + 1000) if seed_val != 0 else None)
+
     params = {}
     for i in range(1, n_robots + 1):
         name = f'robot_{i}'
-        v = round(rng.uniform(0.40, 0.60), 3)
-        w = round(rng.uniform(-0.50, 0.50), 3)
-        if abs(w) < 0.15:
-            w = 0.25 if w >= 0 else -0.25
+
+        if v_rng is not None:
+            if v_rng[0] == v_rng[1]:
+                v = v_rng[0]
+            else:
+                v = round(rng_v.uniform(v_rng[0], v_rng[1]), 4)
+        else:
+            if seed_val == 0:
+                v = 0.5
+            else:
+                v = round(rng_v.uniform(0.40, 0.60), 3)
+
+        if w_rng is not None:
+            if w_rng[0] == w_rng[1]:
+                w = w_rng[0]
+            else:
+                w = round(rng_w.uniform(w_rng[0], w_rng[1]), 4)
+        else:
+            if seed_val == 0:
+                kappa = v / RING_RADIUS
+                w = round(v * kappa, 4)
+            else:
+                w = round(rng_w.uniform(-0.50, 0.50), 3)
+                if abs(w) < 0.15:
+                    w = 0.25 if w >= 0 else -0.25
+
         params[name] = (v, w)
+
     return params
 
 
@@ -79,12 +143,30 @@ def launch_setup(context, *args, **kwargs):
         else 0
     )
 
-    base_world = os.path.join(pkg, 'worlds', 'arena_sonar.wbt')
-    world_to_launch = base_world
+    n_robots = int(context.launch_configurations.get('n_robots', '5'))
+    sensor_noise_str = context.launch_configurations.get('sensor_noise', '0.0')
+    try:
+        sensor_noise_val = float(sensor_noise_str)
+    except ValueError:
+        sensor_noise_val = 0.0
 
-    if seed_val != 0 and os.path.exists(base_world):
-        with open(base_world, 'r', encoding='utf-8') as f:
-            world_content = f.read()
+    linear_str = context.launch_configurations.get('linear', '').strip()
+    angular_str = context.launch_configurations.get('angular', '').strip()
+    linear_range_str = context.launch_configurations.get('linear_range', '').strip()
+    angular_range_str = context.launch_configurations.get('angular_range', '').strip()
+    experiment_name_str = context.launch_configurations.get('experiment_name', '').strip()
+
+    empty_world = os.path.join(pkg, 'worlds', 'arena_sonar_empty.wbt')
+    target_world = os.path.join(pkg, 'worlds', 'arena_sonar.wbt')
+
+    if os.path.exists(empty_world):
+        with open(empty_world, 'r', encoding='utf-8') as f_empty:
+            world_content = f_empty.read()
+    else:
+        with open(target_world, 'r', encoding='utf-8') as f_target:
+            world_content = f_target.read()
+
+    if seed_val != 0:
         if 'randomSeed' in world_content:
             world_content = re.sub(
                 r'randomSeed\s+\d+', f'randomSeed {seed_val}', world_content
@@ -94,13 +176,29 @@ def launch_setup(context, *args, **kwargs):
                 'basicTimeStep 16', f'basicTimeStep 16\n  randomSeed {seed_val}'
             )
 
-        seeded_world = os.path.join(pkg, 'worlds', f'arena_sonar_seed_{seed_val}.wbt')
-        with open(seeded_world, 'w', encoding='utf-8') as f:
-            f.write(world_content)
-        world_to_launch = seeded_world
+    delta = 2 * math.pi / n_robots
+    colors = ['0.9 0.2 0.2', '0.2 0.8 0.2', '0.2 0.4 0.9', '0.9 0.8 0.1', '0.7 0.2 0.8']
+    first_rotation = (math.pi + delta) / 2
+    with open(target_world, 'w', encoding='utf-8') as f_out:
+        f_out.write(world_content)
+        f_out.write('\n')
+        for i in range(0, n_robots):
+            angle = i * delta
+            rotation = first_rotation + angle
+            x_pos = RING_RADIUS * math.cos(angle)
+            y_pos = RING_RADIUS * math.sin(angle)
+            noise_param = f' noise {sensor_noise_val}' if sensor_noise_val > 0.0 else ''
+            f_out.write(
+                f'\nDEF ROBOT_{i + 1} SonarTwoWheeler {{ '
+                f'name "robot_{i + 1}" '
+                f'translation {x_pos:.3f} {y_pos:.3f} 0.05 '
+                f'rotation 0 0 1 {rotation:.4f} '
+                f'color {colors[i % 5]}'
+                f'{noise_param} }}'
+            )
 
     webots = WebotsLauncher(
-        world=world_to_launch,
+        world=target_world,
         condition=IfCondition(start_webots),
     )
 
@@ -110,9 +208,16 @@ def launch_setup(context, *args, **kwargs):
         'max_angular': ParameterValue(LaunchConfiguration('max_w'), value_type=float),
     }
 
-    robot_params = get_robot_params(seed_val)
+    robot_params = get_robot_params(
+        seed_val=seed_val,
+        n_robots=n_robots,
+        linear=linear_str,
+        angular=angular_str,
+        linear_range=linear_range_str,
+        angular_range=angular_range_str,
+    )
     nodes = []
-    for i in range(1, N_ROBOTS + 1):
+    for i in range(1, n_robots + 1):
         name = f'robot_{i}'
         v, w_idle = robot_params[name]
         nodes.append(create_webots_controller(
@@ -127,6 +232,7 @@ def launch_setup(context, *args, **kwargs):
                 'angular': w_idle,
                 'sensor_type': 'sonar',
                 'seed': seed_val,
+                'sensor_noise': sensor_noise_val,
                 **ctrl_params,
             }],
         ))
@@ -141,9 +247,22 @@ def launch_setup(context, *args, **kwargs):
         'auto_shutdown', 'false'
     ).lower() in ('true', '1')
 
+    linear_param_str = (
+        linear_range_str if linear_range_str else (linear_str if linear_str else 'default')
+    )
+    angular_param_str = (
+        angular_range_str if angular_range_str else (angular_str if angular_str else 'default')
+    )
+
+    if experiment_name_str:
+        experiment_name = experiment_name_str
+    else:
+        noise_suffix = f'_noise_{sensor_noise_val}' if sensor_noise_val > 0.0 else ''
+        experiment_name = f'sonar_n{n_robots}_seed_{seed_val}{noise_suffix}'
+
+    recorder_node = None
     if record_metrics:
-        experiment_name = f'sonar_seed_{seed_val}'
-        nodes.append(Node(
+        recorder_node = Node(
             package='arena_robots',
             executable='metrics_recorder',
             parameters=[{
@@ -151,15 +270,18 @@ def launch_setup(context, *args, **kwargs):
                 'warmup': warmup,
                 'results_dir': results_dir,
                 'experiment_name': experiment_name,
-                'n_robots': N_ROBOTS,
+                'n_robots': n_robots,
                 'webots_ip': webots_ip,
                 'auto_shutdown': auto_shutdown,
+                'sensor_noise': sensor_noise_val,
+                'seed': seed_val,
+                'linear_param': linear_param_str,
+                'angular_param': angular_param_str,
             }],
-        ))
+        )
+        nodes.append(recorder_node)
 
-    return [
-        webots,
-        *nodes,
+    event_handlers = [
         RegisterEventHandler(
             OnProcessExit(
                 target_action=webots,
@@ -167,6 +289,21 @@ def launch_setup(context, *args, **kwargs):
             ),
             condition=IfCondition(start_webots),
         ),
+    ]
+    if auto_shutdown and recorder_node is not None:
+        event_handlers.append(
+            RegisterEventHandler(
+                OnProcessExit(
+                    target_action=recorder_node,
+                    on_exit=[EmitEvent(event=Shutdown())],
+                ),
+            )
+        )
+
+    return [
+        webots,
+        *nodes,
+        *event_handlers,
     ]
 
 
@@ -185,6 +322,11 @@ def generate_launch_description():
         'seed',
         default_value='0',
         description='Random seed for simulation and drivers (default 0: unseeded)',
+    )
+    sensor_noise_arg = DeclareLaunchArgument(
+        'sensor_noise',
+        default_value='0.0',
+        description='Sensor noise standard deviation (default: 0.0 / none)',
     )
     record_metrics_arg = DeclareLaunchArgument(
         'record_metrics',
@@ -209,7 +351,41 @@ def generate_launch_description():
     auto_shutdown_arg = DeclareLaunchArgument(
         'auto_shutdown',
         default_value='false',
-        description='Whether to automatically shutdown simulation after metrics recording (default: false)',
+        description='Automatically shutdown simulation after metrics recording',
+    )
+    n_robots_arg = DeclareLaunchArgument(
+        'n_robots',
+        default_value='5',
+        description='Number of robots (default: 5)',
+    )
+    experiment_name_arg = DeclareLaunchArgument(
+        'experiment_name',
+        default_value='',
+        description='Custom experiment name for recorded files (empty for automatic)',
+    )
+    linear_arg = DeclareLaunchArgument(
+        'linear',
+        default_value='',
+        description='Identical nominal linear speed in m/s for all robots (e.g. 0.5)',
+    )
+    angular_arg = DeclareLaunchArgument(
+        'angular',
+        default_value='',
+        description='Identical nominal angular speed in rad/s for all robots (e.g. 1.0)',
+    )
+    linear_range_arg = DeclareLaunchArgument(
+        'linear_range',
+        default_value='',
+        description=(
+            'Range [min, max] to sample linear speed per robot based on seed (e.g. "[0.4, 0.6]")'
+        ),
+    )
+    angular_range_arg = DeclareLaunchArgument(
+        'angular_range',
+        default_value='',
+        description=(
+            'Range [min, max] to sample angular speed per robot based on seed (e.g. "[0.8, 1.2]")'
+        ),
     )
     ctrl_arg_decls = [
         DeclareLaunchArgument(k, default_value=v)
@@ -220,11 +396,18 @@ def generate_launch_description():
         start_webots_arg,
         webots_ip_arg,
         seed_arg,
+        sensor_noise_arg,
         record_metrics_arg,
         duration_arg,
         warmup_arg,
         results_dir_arg,
         auto_shutdown_arg,
+        n_robots_arg,
+        experiment_name_arg,
+        linear_arg,
+        angular_arg,
+        linear_range_arg,
+        angular_range_arg,
         *ctrl_arg_decls,
         OpaqueFunction(function=launch_setup),
     ])

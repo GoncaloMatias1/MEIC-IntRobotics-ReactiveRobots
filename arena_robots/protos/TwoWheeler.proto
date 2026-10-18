@@ -6,6 +6,7 @@ PROTO TwoWheeler [
   field SFString   name        "robot"
   field SFString   controller  "<extern>"
   field SFColor    color       0.1 0.5 0.9
+  field SFFloat    noise       0
 ]
 {
   Robot {
@@ -31,7 +32,7 @@ PROTO TwoWheeler [
         minRange 0.05
         maxRange 4
         type "fixed"
-        noise 0
+        noise IS noise
       }
       # --- left wheel (+y) ---
       HingeJoint {

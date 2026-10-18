@@ -84,14 +84,100 @@ source install/setup.bash
 
 ---
 
-## 6. How the Robot Sonar Logic Works (Purely Reactive)
+## 6. Reactive Behavioral Logic (Lidar & Sonar)
 
-- **No Cameras or Memory**: Camera device and simulation recognition ground-truth have been completely removed. Controllers are purely reactive: no inner state, no history buffers, no world model.
-- **7-Sonar Array (110° FOV)**: Each robot is equipped with 7 ultrasonic sensors (`sonar_0` through `sonar_6`) spanning $-55^\circ$ to $+55^\circ$ (110° FOV, 25° aperture each, up to 4 m range) along the circular Roomba perimeter.
-- **Circling by Default ($d \ge 4.0\text{ m}$)**: When no obstacles are detected in the 110° FOV, each robot circles according to its own individual linear speed ($0.40 - 0.55\text{ m/s}$) and curvature.
-- **Detection & Following ($0.30\text{ m} \le d < 4.0\text{ m}$)**:
-  - When an obstacle is detected in the 110° FOV, the robot computes the weighted centroid bearing of active sonar reflections and reactively turns towards it while keeping constant cruising speed.
-  - When within $0.80\text{ m}$ (`slow_dist`), it smoothly decelerates towards $0.30\text{ m}$ (`min_dist`).
-- **Escape / Turn Back ($d < 0.30\text{ m}$)**:
-  - When an obstacle is closer than the safe threshold, the robot reactively reverses slightly ($v = -0.15\text{ m/s}$) while turning away at a sharp angle (opposite to the obstacle bearing).
-  - This immediately breaks deadlocks and prevents robots from oscillating back and forth.
+Both robot types operate as **purely reactive Braitenberg-inspired agents**:
+- **Zero Memory & Zero Internal State**: No maps, no pose history, no SLAM, no camera recognition, and no inter-robot wireless communication.
+- **Decentralized**: Every agent acts autonomously based exclusively on its own local sensory input.
+
+### Single Sonar Logic (`SonarTwoWheeler` / `sonar_launch.py`)
+- **Forward Sonar Transducer**: Single `DistanceSensor` (`sonar_front`, type `sonar`, aperture `0.6` rad / $\approx 34^\circ$, 120 concentrated rays tilted $+17^\circ$ upward to avoid ground returns, range up to $4.0\text{ m}$).
+- **Idle Circling ($d \ge 4.0\text{ m}$)**: When no obstacles or neighbours are within range, the robot drives at its intrinsic nominal speed $v_{\text{nom}}$ and curvature $\omega_{\text{idle}}$.
+- **Following Zone ($1.0\text{ m} \le d < 4.0\text{ m}$)**: Smoothly adapts linear velocity proportionally to distance ($v = \max(0.15, v_{\text{nom}} \cdot (0.35 + 0.65 \cdot \text{ratio}))$) while maintaining its idle turn curvature.
+- **Collision Escape ($d < 1.0\text{ m}$ / `stop_dist`)**: Decelerates to tight turning speed ($v = \max(0.08, 0.25 \cdot v_{\text{nom}})$) and steers sharply away using its intrinsic turn bias:
+  $$\omega = \text{sign}(\omega_{\text{idle}}) \cdot (2.75 \cdot \omega_{\text{max}})$$
+
+### Lidar Logic (`TwoWheeler` / `arena_launch.py`)
+- **Forward Lidar**: 1D horizontal laser scan (`lidar_front`, $100^\circ$ FOV, 201 rays, range up to $4.0\text{ m}$).
+- **Target Segmentation**: Clusters adjacent laser returns and checks cluster angular width against expected robot physical diameter ($2 R_{\text{robot}}$). Compact clusters are classified as neighbour robots; broad clusters are classified as arena walls.
+- **Smooth Pursuit**: For neighbour robots at $d \ge 1.0\text{ m}$, steers smoothly toward the target centroid bearing $\theta$:
+  $$\omega = \frac{\text{follow\_gain} \cdot v_{\text{nom}} \cdot \sin(\theta)}{d}$$
+- **Obstacle Avoidance**: For compact targets at $d < 1.0\text{ m}$ or arena walls, breaks pursuit and steers away from the nearest obstacle return.
+
+---
+
+## 7. Running Experiments Automatically (`run_experiments.py`)
+
+If you want to run the full experimental parameter sweep automatically rather than launching simulations manually one by one, use the automated runner script.
+
+> [!NOTE]
+> Launching individual simulations and running the automated sweep are **completely separate workflows**. You can still launch single simulations at any time using `ros2 launch arena_robots arena_launch.py [arguments...]`.
+
+### What the Automated Runner Does
+1. Sequentially launches each of the **18 experimental configurations** defined in the evaluation plan:
+   - **Baseline:** 5 robots, noise = 0, $v = 0.5\text{ m/s}$, $\omega = 1.0\text{ rad/s}$, 100% follow, seed 42 (duration: 120s simulated time).
+   - **Robot Densities (3 runs):** 10, 15, and 20 robots.
+   - **Sensor Noise (4 runs):** 5%, 10%, 25%, 50%.
+   - **Follow Intensity (4 runs):** 75%, 50%, 25%, 0%.
+   - **Linear Velocity Range (4 runs):** $[0.4, 0.6]$, $[0.2, 0.8]$, $[0.8, 1.2]$, $[0.6, 1.4]\text{ m/s}$ (randomly sampled per robot with seed 42).
+   - **Angular Velocity Range (2 runs):** $[0.8, 1.2]$ and $[0.5, 1.5]\text{ rad/s}$ (randomly sampled per robot with seed 42).
+2. For each run, Webots opens, the simulation runs for 2 minutes (120s simulated time), the `metrics_recorder` supervisor records time-series and summary data, and Webots and ROS 2 shut down automatically.
+3. Pauses for a brief 3-second cooldown between simulations to guarantee port and socket cleanup.
+4. Aggregates all results into consolidated reports (`sweep_summary.md`, `sweep_summary.csv`, `sweep_summary.json`) in `experiment_results/sweep/`.
+
+### How to Execute
+
+#### Option 1: From WSL Ubuntu (Recommended)
+```bash
+cd "/mnt/d/FACULDADE/Mestrado/2o ano/Intelligent-Robotics"
+
+# Run all 18 experiments (2 minutes each)
+python3 run_experiments.py
+
+# Or via the bash wrapper script:
+./run_experiments.sh
+```
+
+#### Option 2: From Windows Terminal (PowerShell / CMD)
+The runner detects Windows and automatically bridges the command into WSL2:
+```powershell
+cd "d:\FACULDADE\Mestrado\2o ano\Intelligent-Robotics"
+python run_experiments.py
+```
+
+### Useful CLI Commands & Options
+
+* **Fast Smoke Test (e.g. 10 seconds per run instead of 120s):**
+  ```bash
+  python3 run_experiments.py --duration 10.0
+  ```
+
+* **Dry-Run (Print exact commands without starting Webots):**
+  ```bash
+  python3 run_experiments.py --dry-run
+  ```
+
+* **Run a Specific Parameter Group:**
+  ```bash
+  python3 run_experiments.py --group noise          # 4 noise variations
+  python3 run_experiments.py --group robots         # 10, 15, 20 robots
+  python3 run_experiments.py --group follow         # 75%, 50%, 25%, 0%
+  python3 run_experiments.py --group linear_range   # 4 linear velocity ranges
+  python3 run_experiments.py --group angular_range  # 2 angular velocity ranges
+  ```
+
+* **Run Only a Single Experiment:**
+  ```bash
+  python3 run_experiments.py --only baseline
+  python3 run_experiments.py --only robots_10
+  ```
+
+* **List All 18 Configured Experiments:**
+  ```bash
+  python3 run_experiments.py --list
+  ```
+
+* **Recompile Summary Reports from Existing Results (no simulation):**
+  ```bash
+  python3 run_experiments.py --summary-only
+  ```

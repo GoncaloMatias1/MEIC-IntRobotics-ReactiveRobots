@@ -26,8 +26,9 @@ The simulation runs in **Webots R2025a** using the **Open Dynamics Engine (ODE)*
 
 ### World Geometry
 - **Arena**: Enclosed circular pen centered at world origin $(0, 0, 0)$.
-- **Arena Diameter**: $3.0\text{ m}$ (Radius $R_{arena} = 1.5\text{ m}$).
-- **Arena Boundary**: Segmented cylindrical walls ($H = 0.20\text{ m}$) configured with solid bounding boxes and contact properties preventing penetration.
+- **Arena Diameter**: $20.0\text{ m}$ (Radius $R_{arena} = 10.0\text{ m}$).
+- **Arena Boundary**: Segmented cylindrical walls ($H = 0.30\text{ m}$, thickness $0.05\text{ m}$) configured with solid bounding boxes and contact properties preventing penetration.
+- **Initial Robot Placement**: Symmetrically distributed along a concentric circular ring ($R_{ring} = 3.0\text{ m}$).
 - **Floor**: Flat horizontal plane ($z = 0$) with friction contact parameter $\mu = 0.8$.
 
 ### Coordinate Frames & Physics Constants
@@ -40,12 +41,12 @@ The simulation runs in **Webots R2025a** using the **Open Dynamics Engine (ODE)*
                   │
             . ─── ─── .
         .´                 `.
-       /                     \
-      │           (0,0)       │
-──────┼─────────── ┼ ─────────┼──────► +X (East)
-      │          Arena        │
-       \       R = 1.5 m     /
-        `.                 .´
+       /     (R_ring=3m)     \
+      │     . - - - - .       │
+──────┼────│─── (0,0) ──│──────┼──────► +X (East)
+      │     ` - - - - ´       │
+       \     Arena Boundary  /
+        `.    R = 10.0 m   .´
             ` ─── ─── ´
                   │
 ```
@@ -93,19 +94,22 @@ $$v = \frac{r (\omega_R + \omega_L)}{2}, \quad \omega = \frac{r (\omega_R - \ome
 - **Webots Device**: `Lidar` node named `"lidar_front"`.
 - **Mount Position**: Forward chassis margin at $(x = +0.11\text{ m}, y = 0, z = 0)$.
 - **Field of View (FOV)**: $100.0^\circ$ ($1.7453\text{ rad}$) centered symmetrically around forward axis $[-\frac{50\pi}{180}, +\frac{50\pi}{180}]$.
-- **Resolution**: 51 horizontal rays across 1 vertical layer ($\approx 1.96^\circ$ angular resolution).
+- **Resolution**: 201 horizontal rays across 1 vertical layer ($\approx 0.5^\circ$ angular resolution).
 - **Range**: Minimum $0.05\text{ m}$, Maximum $4.00\text{ m}$.
+- **Noise Model**: Zero-mean Gaussian noise parameterized by `TwoWheeler.proto` `noise` field (standard deviation in meters). Configurable via simulation parameter `sensor_noise` (default: `0.0`, none).
 - **ROS 2 Output**: Published on `/<robot_name>/lidar_front` as `sensor_msgs/msg/LaserScan`.
 
 ### Sonar Sensor (`SonarTwoWheeler`)
 - **Webots Device**: `DistanceSensor` node named `"sonar_front"` configured with `type "sonar"`.
-- **Mount Position**: Forward chassis margin at $(x = +0.11\text{ m}, y = 0, z = 0)$.
-- **Cone Aperture (FOV)**: $100.0^\circ$ ($1.74533\text{ rad}$).
-- **Internal Ray Casts**: 35 internal acoustic ray projections modeling wave dispersion.
-- **Measurement Principle**: Returns the Euclidean distance to the *closest reflective surface* anywhere inside the $100^\circ$ cone:
+- **Mount Position**: Forward chassis margin at $(x = +0.11\text{ m}, y = 0, z = +0.01\text{ m})$.
+- **Cone Aperture (FOV)**: $0.60\text{ rad}$ ($\approx 34.4^\circ$).
+- **Pitch Tilt**: Tilted upward by $+0.30\text{ rad}$ ($\approx 17.2^\circ$) about the lateral axis (`rotation 0 1 0 -0.30`), ensuring bottom acoustic rays travel parallel to the ground to avoid ground reflections while maximizing ray density on other robots.
+- **Internal Ray Casts**: 120 densely concentrated internal acoustic rays.
+- **Measurement Principle**: Returns the Euclidean distance to the *closest reflective surface* anywhere inside the acoustic cone:
   $$d = \min_{i \in \text{rays}} (d_i)$$
 - **Range**: Minimum $0.05\text{ m}$, Maximum $4.00\text{ m}$.
-- **ROS 2 Output**: Published on `/<robot_name>/sonar_front` as `sensor_msgs/msg/Range` (`field_of_view = 1.74533`).
+- **Noise Model**: Gaussian noise parameterized by `SonarTwoWheeler.proto` `noise` field / `lookupTable` 3rd column (relative standard deviation). Configurable via simulation parameter `sensor_noise` (default: `0.0`, none).
+- **ROS 2 Output**: Published on `/<robot_name>/sonar_front` as `sensor_msgs/msg/Range` (`field_of_view = 0.6`).
 
 ---
 
@@ -199,10 +203,10 @@ Collision       Following               Idle
    No reflective surface is within $4.0\text{ m}$. The robot drives at its intrinsic parameters $(v_i, \omega_i^{idle})$.
 
 2. **Following Zone ($stop\_dist \le d < detect\_range$)**:
-   A neighbour is detected ahead within the $100^\circ$ cone. The robot maintains its forward velocity and cruising curvature, aligning trajectories in the arena.
+   A neighbour is detected ahead within the forward acoustic cone. The robot dynamically adapts its linear speed with distance ($v = \max(0.15, v_{\text{nom}} \cdot (0.35 + 0.65 \cdot \text{ratio}))$) while maintaining its idle turning curvature $\omega_i^{\text{idle}}$, aligning trajectories in the arena.
 
 3. **Escape / Repulsion Zone ($d < stop\_dist$)**:
-   An obstacle or neighbour is too close. Because directional bearing is unavailable, the robot steers sharply away using its **intrinsic turning bias**:
+   An obstacle or neighbour is too close. The robot decelerates to tight turning speed ($v = \max(0.08, 0.25 \cdot v_{\text{nom}})$) and steers sharply away using its **intrinsic turning bias**:
    $$\omega = \text{sign}(\omega_i^{idle}) \cdot (2.75 \cdot \omega_{max})$$
    This causes robots to rapidly curl away from frontal obstacles without thrashing or getting stuck in symmetric deadlocks.
 
@@ -235,7 +239,7 @@ Communication between the Webots simulation engine and ROS 2 is structured as fo
 │  └─ Publishes:  /robot_1/cmd_vel                             │
 │                                                              │
 │  metrics_recorder (External Supervisor)                      │
-│  └─ Reads: ROBOT_0 .. ROBOT_4 translation/rotation at 10 Hz  │
+│  └─ Reads: ROBOT_1 .. ROBOT_5 translation/rotation at 10 Hz  │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -243,7 +247,7 @@ Communication between the Webots simulation engine and ROS 2 is structured as fo
 | Topic | Type | Direction | Description |
 | :--- | :--- | :---: | :--- |
 | `/<name>/cmd_vel` | `geometry_msgs/msg/Twist` | Subscriber | Commanded linear $v_x$ and angular yaw rate $\omega_z$. |
-| `/<name>/lidar_front` | `sensor_msgs/msg/LaserScan` | Publisher | 51-sample scan returns (Lidar scenario). |
+| `/<name>/lidar_front` | `sensor_msgs/msg/LaserScan` | Publisher | 100° FOV laser scan returns (Lidar scenario). |
 | `/<name>/sonar_front` | `sensor_msgs/msg/Range` | Publisher | Single distance cone measurement (Sonar scenario). |
 
 ---
@@ -278,4 +282,4 @@ The recorder tracks the minimum pairwise distance $\min_{i \neq j} d_{ij}(t)$ an
 - To prevent one physical impact from triggering multiple spurious collision events, the collision state remains latched until separation exceeds the hysteresis reset threshold:
   $$d_{ij} > 0.25\text{ m}$$
 - Wall collisions are detected when any robot's radial position exceeds:
-  $$r_i = \sqrt{x_i^2 + y_i^2} > 1.35\text{ m}$$
+  $$r_i = \sqrt{x_i^2 + y_i^2} > 9.90\text{ m}$$

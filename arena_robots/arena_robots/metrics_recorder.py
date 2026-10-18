@@ -62,6 +62,11 @@ class MetricsRecorder(Node):
         self.declare_parameter('n_robots', 5)
         self.declare_parameter('webots_ip', '127.0.0.1')
         self.declare_parameter('auto_shutdown', False)
+        self.declare_parameter('sensor_noise', 0.0)
+        self.declare_parameter('seed', 0)
+        self.declare_parameter('follow_intensity', 1.0)
+        self.declare_parameter('linear_param', '')
+        self.declare_parameter('angular_param', '')
 
         self.duration = float(self.get_parameter('duration').value)
         self.warmup = float(self.get_parameter('warmup').value)
@@ -71,6 +76,11 @@ class MetricsRecorder(Node):
         self.n_robots = int(self.get_parameter('n_robots').value)
         self.webots_ip = str(self.get_parameter('webots_ip').value)
         self.auto_shutdown = bool(self.get_parameter('auto_shutdown').value)
+        self.sensor_noise = float(self.get_parameter('sensor_noise').value)
+        self.seed = int(self.get_parameter('seed').value)
+        self.follow_intensity = float(self.get_parameter('follow_intensity').value)
+        self.linear_param = str(self.get_parameter('linear_param').value)
+        self.angular_param = str(self.get_parameter('angular_param').value)
 
         self.supervisor = None
         self.is_finished = False
@@ -261,9 +271,17 @@ class MetricsRecorder(Node):
         self.get_logger().info(f'Time-Series CSV: {csv_file}')
         self.get_logger().info('=' * 65)
 
-        if self.auto_shutdown and self.supervisor:
+        if self.auto_shutdown:
             self.get_logger().info('Auto-shutdown enabled: quitting simulation...')
-            self.supervisor.simulationQuit(0)
+            if self.supervisor:
+                try:
+                    self.supervisor.simulationQuit(0)
+                except Exception as e:
+                    self.get_logger().warn(f'Error during simulationQuit: {e}')
+            try:
+                rclpy.shutdown()
+            except Exception:
+                pass
             sys.exit(0)
         else:
             self.get_logger().info(
@@ -297,6 +315,12 @@ class MetricsRecorder(Node):
             'experiment_name': self.experiment_name,
             'timestamp': timestamp,
             'total_samples': n,
+            'n_robots': self.n_robots,
+            'seed': self.seed,
+            'sensor_noise': self.sensor_noise,
+            'follow_intensity': self.follow_intensity,
+            'linear_param': self.linear_param,
+            'angular_param': self.angular_param,
             'evaluation_duration_sec': round(records[-1]['elapsed'] - records[0]['elapsed'], 2),
             'warmup_duration_sec': self.warmup,
             'total_robot_collisions': self.collision_tracker.total_robot_collisions,

@@ -8,19 +8,83 @@ from sensor_msgs.msg import LaserScan, Range
 
 ROBOT_RADIUS = 0.1
 PIVOT_DIST = 0.25
+RING_RADIUS = 3.0
 
 
-def get_robot_params(seed_val, n_robots=5):
-    """Generate (linear_velocity, idle_angular_velocity) per robot based on seed."""
-    rng = random.Random(seed_val if seed_val != 0 else None)
+def parse_range(val):
+    """
+    Parse a range specification into a tuple (min_val, max_val).
+
+    Supports:
+      - None or empty string -> None
+      - float or int -> (float(val), float(val))
+      - "[0.4, 0.6]", "0.4, 0.6", "0.4,0.6", "0.4:0.6" -> (0.4, 0.6)
+      - "0.5" -> (0.5, 0.5)
+    """
+    if val is None:
+        return None
+    if isinstance(val, (int, float)):
+        return (float(val), float(val))
+    val_str = str(val).strip()
+    if not val_str:
+        return None
+    cleaned = val_str.strip('[]() ')
+    parts = [p.strip() for p in cleaned.replace(':', ',').split(',') if p.strip()]
+    if len(parts) == 1:
+        v = float(parts[0])
+        return (v, v)
+    elif len(parts) == 2:
+        return (float(parts[0]), float(parts[1]))
+    else:
+        raise ValueError(f"Cannot parse range from '{val}'")
+
+
+def get_robot_params(
+    seed_val=0,
+    n_robots=5,
+    linear=None,
+    angular=None,
+    linear_range=None,
+    angular_range=None,
+):
+    """Generate (linear_velocity, idle_angular_velocity) per robot based on seed and ranges."""
+    v_rng = parse_range(linear_range) if linear_range else parse_range(linear)
+    w_rng = parse_range(angular_range) if angular_range else parse_range(angular)
+
+    rng_v = random.Random(seed_val if seed_val != 0 else None)
+    rng_w = random.Random((seed_val + 1000) if seed_val != 0 else None)
+
     params = {}
     for i in range(1, n_robots + 1):
         name = f'robot_{i}'
-        v = round(rng.uniform(0.40, 0.60), 3)
-        w = round(rng.uniform(-0.50, 0.50), 3)
-        if abs(w) < 0.15:
-            w = 0.25 if w >= 0 else -0.25
+
+        if v_rng is not None:
+            if v_rng[0] == v_rng[1]:
+                v = v_rng[0]
+            else:
+                v = round(rng_v.uniform(v_rng[0], v_rng[1]), 4)
+        else:
+            if seed_val == 0:
+                v = 0.5
+            else:
+                v = round(rng_v.uniform(0.40, 0.60), 3)
+
+        if w_rng is not None:
+            if w_rng[0] == w_rng[1]:
+                w = w_rng[0]
+            else:
+                w = round(rng_w.uniform(w_rng[0], w_rng[1]), 4)
+        else:
+            if seed_val == 0:
+                kappa = v / RING_RADIUS
+                w = round(v * kappa, 4)
+            else:
+                w = round(rng_w.uniform(-0.50, 0.50), 3)
+                if abs(w) < 0.15:
+                    w = 0.25 if w >= 0 else -0.25
+
         params[name] = (v, w)
+
     return params
 
 
@@ -122,6 +186,7 @@ class CircleCommander(Node):
         self.declare_parameter('sensor_type', 'auto')  # 'lidar', 'sonar', or 'auto'
         self.declare_parameter('follow_gain', 6.0)     # 0.0 desliga o following
         self.declare_parameter('avoid', 1.0)           # 0.0 desliga as fugas
+        self.declare_parameter('sensor_noise', 0.0)    # simulation sensor noise level
 
         self.pub = self.create_publisher(Twist, 'cmd_vel', 10)
 
