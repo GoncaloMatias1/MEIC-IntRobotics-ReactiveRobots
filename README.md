@@ -1,76 +1,97 @@
-# Intelligent-Robotics
+# Reactive Following with Five Differential-Drive Robots (Webots + ROS 2)
 
-Simulation experiments for reactive differential-drive robots in a circular arena using Webots and ROS 2.
+Assignment 1, Intelligent Robotics, FEUP. Group 27 (Gr_A1_27).
 
-## Experiment Scenarios
+## Authors
+- Gonçalo de Abreu Matias (up202108703)
+- Gabriela Rodrigues da Silva (up202206777)
+- Gonçalo Guedes da Conceição (up202206456)
+- Inês Martin Soares (up202108852)
 
-### 1. Lidar Experiment (Default)
-Each robot uses one front-facing Webots Lidar with a 100-degree field of view. The Lidar is mounted just beyond the chassis to avoid detecting the robot itself. The controller reads the Lidar's ROS `LaserScan` directly and uses its per-sample angle metadata to steer toward a detected neighbour. Wide scan clusters, such as the arena wall, are treated as obstacles rather than neighbours. The robots follow compact returns in range and steer away when getting too close.
+## Overview
+Five differential-drive robots move in a circular arena (radius 10 m). Each robot has a front 2D LiDAR
+(4 m range, 100° field of view, 201 rays) and a purely reactive controller: only the current scan is used
+(no GPS, no global localisation, no memory of the target). Without a visible neighbour, a robot follows its
+own base curve; with a neighbour, it turns towards the nearest one. The collision-avoidance extensions can be
+switched off. A single-sonar robot model is included as an alternative; it is not evaluated in the article.
 
-**Launch command:**
-```bash
-ros2 launch arena_robots arena_launch.py
+## Requirements
+- Webots R2025a
+- ROS 2 Jazzy (Ubuntu 24.04) or ROS 2 Humble (Ubuntu 22.04)
+- `ros-<distro>-webots-ros2` (provides `webots_ros2_driver`) and `python3-colcon-common-extensions`
+- Tested with: Jazzy + Webots on Windows (ROS 2 in WSL2), and Humble in an Ubuntu VM with Webots on macOS
+
+## Directory structure
 ```
-Optional seed:
-```bash
-ros2 launch arena_robots arena_launch.py seed:=42
-```
-
----
-
-### 2. Single Sonar Experiment (Alternative)
-Each robot (`SonarTwoWheeler`) is equipped with a single ultrasonic/sonar sensor (`DistanceSensor` of type `sonar` with a 0.6 rad / $\approx 34^\circ$ aperture, 120 concentrated rays tilted $+17^\circ$ upward, and 4.0 m range). The sensor publishes `sensor_msgs/msg/Range` to `sonar_front`. The reactive commander detects neighbours within the 4.0 m cone and steers away using each robot's turn bias whenever distances drop below the safe distance threshold (`stop_dist`), maintaining continuous circular following in the arena.
-
-**Launch commands:**
-```bash
-ros2 launch arena_robots arena_sonar_launch.py
-```
-or simply:
-```bash
-ros2 launch arena_robots sonar_launch.py
-```
-
-#### Launch Parameters
-Both launch files support easy-to-use launch arguments:
-- `seed`: Random seed for Webots simulation (`WorldInfo.randomSeed`) and reproducible driver initial velocities (default: `0` for unseeded / time-based). Example: `seed:=42`.
-- `sensor_noise`: Standard deviation of Gaussian sensor noise added in Webots (default: `0.0` for none / ideal). Example: `sensor_noise:=0.10`.
-- `linear`: Identical nominal linear speed in m/s for all robots (e.g. `linear:=0.5`).
-- `angular`: Identical nominal angular speed in rad/s for all robots (e.g. `angular:=1.0`).
-- `linear_range`: Sample linear velocity per robot uniformly from range using seed (e.g. `linear_range:="[0.4, 0.6]"`).
-- `angular_range`: Sample angular velocity per robot uniformly from range using seed (e.g. `angular_range:="[0.8, 1.2]"`).
-- `follow_intensity`: Follow intensity factor between 0.0 and 1.0 or percentage (e.g. `follow_intensity:=0.75`).
-- `experiment_name`: Custom experiment name prefix for logged output files.
-- `start_webots`: Set `true` to launch Webots automatically, or `false` if Webots is already open (default: `true`).
-- `webots_ip`: IP address of the machine running Webots (default: `127.0.0.1`).
-- `v_nom`: Nominal linear speed in m/s (default: `0.75`, fallback when linear not specified).
-- `stop_dist`: Minimum safe distance / escape threshold in meters (default: `1.0`).
-- `detect_range`: Maximum detection range in meters (default: `4.0`).
-- `max_w`: Maximum angular speed in rad/s (default: `1.0`).
-- `n_robots`: Number of robots (default: `5`, dynamically spawned in 3m ring).
-- `duration`: Simulation experiment duration in seconds (default: `60.0`). Set to `0` for indefinite.
-- `warmup`: Warmup stabilization period in seconds (default: `5.0`).
-- `record_metrics`: Whether to automatically collect experiment metrics (default: `true`).
-- `auto_shutdown`: Automatically shut down simulation when metrics recording completes (default: `false`).
-
-Example with custom parameters:
-```bash
-ros2 launch arena_robots arena_launch.py seed:=42 linear_range:="[0.4, 0.6]" angular:=1.0 follow_intensity:=0.75
+.
+├── README.md
+├── run_experiments.py          # automated experiment sweep
+└── arena_robots/               # ROS 2 package
+    ├── arena_robots/           # circle_commander.py (controller), driver.py (cmd_vel -> wheel speeds),
+    │                           # metrics_recorder.py, metrics_calculator.py
+    ├── launch/                 # arena_launch.py (LiDAR), arena_sonar_launch.py, sonar_launch.py
+    ├── protos/                 # TwoWheeler.proto, SonarTwoWheeler.proto
+    ├── resource/               # URDF files used by webots_ros2_driver
+    ├── worlds/                 # arena_empty.wbt (arena.wbt is regenerated at every launch)
+    └── test/
 ```
 
----
-
-### 3. Automated Parameter Sweep (`run_experiments.py`)
-To automate systematic sweeps across all 18 parameter variations (Baseline + Robot counts [10, 15, 20] + Sensor noise [5%, 10%, 25%, 50%] + Follow intensity [75%, 50%, 25%, 0%] + Linear velocity ranges + Angular velocity ranges), run the separate automated runner:
-
+## Build
 ```bash
-# Execute full suite of 18 experiments (2 minutes each)
-python3 run_experiments.py
+source /opt/ros/<distro>/setup.bash
+cd <repository root>
+colcon build --symlink-install
+source install/setup.bash
+```
 
-# Or run a quick smoke test (10s per experiment)
-python3 run_experiments.py --duration 10.0
+## Run
+```bash
+ros2 launch arena_robots arena_launch.py                    # LiDAR robots (default)
+ros2 launch arena_robots arena_launch.py n_robots:=10 follow_intensity:=0.5 seed:=42
+ros2 launch arena_robots sonar_launch.py                    # alternative sonar robots
+```
+If Webots runs on another machine than ROS 2, use `webots_ip:=<address of the Webots machine>`
+(for WSL2: `webots_ip:=$(ip route show default | awk '{print $3}')`), or open Webots yourself and use
+`start_webots:=false`.
 
-# Or dry-run to view generated commands
-python3 run_experiments.py --dry-run
+## Main launch arguments
+| Argument | Default | Meaning |
+|---|---|---|
+| `n_robots` | 5 | Number of robots, evenly spaced on a 3 m ring |
+| `seed` | 0 | 0: all robots v = 0.5 m/s, ω = v²/3 ≈ 0.083 rad/s. N ≠ 0: reproducible per-robot v in [0.4, 0.6] m/s and ω in [−0.5, 0.5] rad/s |
+| `linear`, `angular` | – | Same v [m/s] / ω [rad/s] for all robots |
+| `linear_range`, `angular_range` | – | Per-robot values sampled from `"[min, max]"` |
+| `follow_intensity` | 1.0 | Multiplies `follow_gain` (1.75); 0 disables following |
+| `avoid` | 1.0 | 0 disables the collision-avoidance extensions |
+| `stop_dist`, `detect_range`, `max_w` | 1.0, 4.0, 1.0 | Safety distance [m], detection range [m], angular speed scale [rad/s] |
+| `sensor_noise` | 0.0 | Value given to the `noise` field of the Webots LiDAR |
+| `duration`, `warmup` | 60, 5 | Run length and warm-up discarded from the statistics [s] |
+| `record_metrics`, `results_dir`, `auto_shutdown`, `experiment_name` | true, experiment_results, false, – | Metrics recording (supervisor-based) |
+| `start_webots`, `webots_ip` | true, 127.0.0.1 | Webots launch and connection |
+
+## Controller (summary)
+- No target: ω = ωᵢ (base curve), v constant.
+- Target (nearest compact LiDAR cluster, distance d, bearing β): ω = sat(k·v·sin β / d), with
+  k = `follow_gain` × `follow_intensity`; sat limits |ω| to 2.75 rad/s.
+- With `avoid` on: a neighbour closer than `stop_dist` makes the robot turn away; a non-robot object (wall)
+  makes it turn away; anything closer than 0.25 m makes it stop and rotate in place.
+
+## Experiments
+```bash
+python3 run_experiments.py --list
+python3 run_experiments.py --group follow        # also: robots, noise, linear_range, angular_range
+python3 run_experiments.py --summary-only
+```
+Each run (120 s, seed 42, 5 s warm-up) writes `summary_*.json` and `timeseries_*.csv` to the results
+directory; `sweep_summary.{md,csv,json}` aggregate them (default `experiment_results/sweep/`).
+Metrics: robot and wall collisions, minimum distance, nearest-neighbour distance, polarisation, milling
+order, control effort. The thresholds are set in `CollisionTracker` (`metrics_recorder.py`).
+Note: the Webots-side recorder needs `WEBOTS_HOME` to point to a Webots installation that provides the
+Python `controller` module.
+
+## Tests
+```bash
+colcon test --packages-select arena_robots && colcon test-result --verbose
 ```
 
 For more detailed guides, comparative scenarios, running simulations concurrently, and automated multi-run batch scripts, see [EXPERIMENTS.md](EXPERIMENTS.md).
