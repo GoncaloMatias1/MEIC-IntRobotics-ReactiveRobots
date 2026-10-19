@@ -9,8 +9,8 @@ WorldInfo {
   basicTimeStep 16
 }
 Viewpoint {
-  orientation -0.3 0.3 0.9 1.6
-  position -12 -12 14
+  orientation 0 1 0 1.5708
+  position 0 0 22
 }
 TexturedBackground { }
 TexturedBackgroundLight { }
@@ -18,6 +18,11 @@ CircleArena {
   radius 10
   wallThickness 0.05
   wallHeight 0.3
+  floorAppearance PBRAppearance {
+    baseColor 0.03 0.03 0.03
+    roughness 1
+    metalness 0
+  }
 }
 
 Robot {
